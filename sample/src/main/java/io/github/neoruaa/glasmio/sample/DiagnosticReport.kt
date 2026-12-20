@@ -40,6 +40,7 @@ internal data class DiagnosticSnapshot(
     val batteryPercent: Int?,
     val charging: Boolean?,
     val requestedPermissions: List<String>,
+    val framePerformance: FramePerformanceSnapshot,
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
@@ -63,6 +64,21 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("AGSL_platform_eligible=${snapshot.runtimeShaderPlatformEligible} (driver execution path requires device validation)")
     appendLine("GPU_renderer=not queried by this report")
     appendLine()
+    appendLine("ACTIVITY WINDOW FRAME PACING")
+    val frames = snapshot.framePerformance
+    if (frames.sampleCount == 0) {
+        appendLine("frame_metrics=unavailable; enable FPS Counter and repeat the checklist first")
+    } else {
+        appendLine("sample_count=${frames.sampleCount} (bounded recent sample)")
+        appendLine("refresh_hz_range=${frames.minRefreshHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "unavailable"}-${frames.maxRefreshHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("active_frame_p50_ms=${frames.p50Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("active_frame_p95_ms=${frames.p95Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("active_frame_p99_ms=${frames.p99Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("frame_deadline_miss_percent=${frames.deadlineMissPercent?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+    }
+    appendLine("source=Activity Window frame metrics while the opt-in FPS Counter is enabled")
+    appendLine("These values include pipeline-budget normalization; they are not GPU-only timings.")
+    appendLine()
     appendLine("MEMORY AND THERMAL")
     appendLine("memory_class_mb=${snapshot.memoryClassMb}; large_memory_class_mb=${snapshot.largeMemoryClassMb}")
     appendLine("system_available_mb=${snapshot.systemAvailableMb}; system_low_memory=${snapshot.systemLowMemory}")
@@ -79,6 +95,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     if (snapshot.requestedPermissions.isEmpty()) appendLine("none") else snapshot.requestedPermissions.sorted().forEach { appendLine(it) }
     appendLine()
     appendLine("MANUAL BASELINE CHECKLIST")
+    appendLine("0. Turn on Settings > Diagnostics > FPS Counter before the run; this collects only a bounded in-memory frame sample.")
     appendLine("1. Record idle for 30 seconds.")
     appendLine("2. Open each material sample and perform the same slow and fast list scrolls.")
     appendLine("3. Repeat navigation selection, press/hold, menu open/close, and sheet drag/dismiss 10 times.")
@@ -144,6 +161,7 @@ internal fun collectDiagnosticReport(context: Context): String {
         batteryPercent = batteryPercent,
         charging = if (status >= 0) status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL else null,
         requestedPermissions = packageInfo.requestedPermissions?.toList().orEmpty(),
+        framePerformance = FrameDiagnostics.snapshot(),
     )
     return formatDiagnosticReport(snapshot)
 }

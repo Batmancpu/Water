@@ -1,0 +1,55 @@
+package io.github.neoruaa.glasmio.sample
+
+internal data class FramePerformanceSnapshot(
+    val sampleCount: Int,
+    val minRefreshHz: Float?,
+    val maxRefreshHz: Float?,
+    val p50Ms: Float?,
+    val p95Ms: Float?,
+    val p99Ms: Float?,
+    val deadlineMissPercent: Float?,
+)
+
+internal object FrameDiagnostics {
+    private const val CAPACITY = 2_400
+    private val lock = Any()
+    private val durationsNanos = LongArray(CAPACITY)
+    private val periodsNanos = LongArray(CAPACITY)
+    private var first = 0
+    private var count = 0
+
+    fun record(durationNanos: Long, periodNanos: Long) = synchronized(lock) {
+        if (durationNanos <= 0L || periodNanos <= 0L) return@synchronized
+        val index = (first + count) % CAPACITY
+        durationsNanos[index] = durationNanos
+        periodsNanos[index] = periodNanos
+        if (count < CAPACITY) count++ else first = (first + 1) % CAPACITY
+    }
+
+    fun reset() = synchronized(lock) {
+        first = 0
+        count = 0
+    }
+
+    fun snapshot(): FramePerformanceSnapshot = synchronized(lock) {
+        if (count == 0) return@synchronized FramePerformanceSnapshot(0, null, null, null, null, null, null)
+        val samples = LongArray(count) { durationsNanos[(first + it) % CAPACITY] }
+        val periods = LongArray(count) { periodsNanos[(first + it) % CAPACITY] }
+        samples.sort()
+        val rates = periods.map { (1_000_000_000.0 / it).toFloat() }
+        val misses = samples.indices.count { samples[it] > periods[it] }
+        fun percentile(fraction: Double): Float {
+            val index = (kotlin.math.ceil(fraction * samples.size).toInt() - 1).coerceIn(0, samples.lastIndex)
+            return samples[index] / 1_000_000f
+        }
+        FramePerformanceSnapshot(
+            sampleCount = count,
+            minRefreshHz = rates.minOrNull(),
+            maxRefreshHz = rates.maxOrNull(),
+            p50Ms = percentile(0.50),
+            p95Ms = percentile(0.95),
+            p99Ms = percentile(0.99),
+            deadlineMissPercent = misses * 100f / count,
+        )
+    }
+}

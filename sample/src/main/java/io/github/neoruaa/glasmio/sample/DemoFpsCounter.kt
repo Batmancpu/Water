@@ -69,6 +69,7 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
                         firstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L,
                     )
                     if (duration != null) {
+                        FrameDiagnostics.record(duration, framePeriod)
                         val index = (firstSample + sampleCount) % intervals.size
                         intervals[index] = duration
                         timestamps[index] = System.nanoTime()
