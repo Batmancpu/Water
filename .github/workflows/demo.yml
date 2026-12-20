@@ -83,13 +83,13 @@ jobs:
           path: ${{ steps.apk.outputs.name }}
           if-no-files-found: error
 
-  prerelease:
+  release:
     if: github.repository == 'Batmancpu/Water' && github.ref == 'refs/heads/main'
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: glasmio-rolling-prerelease
+      group: glasmio-rolling-release
       queue: max
     permissions:
       contents: write
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ${{ needs.package.outputs.apk }}
-      - name: Update rolling prerelease
+      - name: Update rolling stable release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,11 +105,11 @@ jobs:
         run: |
           head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
           if [[ "$GITHUB_SHA" != "$head_sha" ]]; then
-            echo 'Skipping prerelease for a superseded commit.'
+            echo 'Skipping release for a superseded commit.'
             exit 0
           fi
 
-          tag=prerelease
+          tag=water-latest
           digest="sha256:$(sha256sum "$APK" | cut -d ' ' -f 1)"
           source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           notes=$(printf 'Water demo for [`%s`](%s/commit/%s). [Actions run](%s/actions/runs/%s).\n' \
@@ -117,10 +117,10 @@ jobs:
 
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null; then
             gh release create "$tag" "$APK" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --prerelease --latest=false --title 'Water Demo Prerelease' --notes "$notes"
+              --target "$GITHUB_SHA" --release --latest=false --title 'Water Demo Prerelease' --notes "$notes"
           fi
           id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId,isPrerelease |
-            jq -er 'select(.isPrerelease) | .databaseId')
+            jq -er 'select(.isPrerelease == false) | .databaseId')
           release_api="repos/$GITHUB_REPOSITORY/releases/$id"
           asset_digest='.assets[] | select(.name == env.APK and .state == "uploaded") | .digest'
           current_digest=$(gh api "$release_api" --jq "$asset_digest" 2>/dev/null || true)
@@ -129,7 +129,7 @@ jobs:
           fi
           test "$(gh api "$release_api" --jq "$asset_digest")" = "$digest"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --notes "$notes" --draft=false --prerelease --latest=false
+            --notes "$notes" --draft=false --release --latest=false
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
             -f sha="$GITHUB_SHA" -F force=true > /dev/null
           old_apks=$(gh api "$release_api" --jq '.assets[] | select(.name != env.APK and (.name | endswith(".apk"))) | .id')
