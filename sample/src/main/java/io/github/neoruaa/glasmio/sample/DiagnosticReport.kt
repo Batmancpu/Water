@@ -76,7 +76,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("charging=${snapshot.charging?.toString() ?: "unavailable"}")
     appendLine()
     appendLine("APP PERMISSIONS")
-    if (snapshot.requestedPermissions.isEmpty()) appendLine("none") else snapshot.requestedPermissions.sorted().forEach(::appendLine)
+    if (snapshot.requestedPermissions.isEmpty()) appendLine("none") else snapshot.requestedPermissions.sorted().forEach { appendLine(it) }
     appendLine()
     appendLine("MANUAL BASELINE CHECKLIST")
     appendLine("1. Record idle for 30 seconds.")
@@ -98,7 +98,6 @@ internal fun collectDiagnosticReport(context: Context): String {
     val metrics = context.resources.displayMetrics
     val bounds = windowManager.currentWindowMetrics.bounds
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
-    val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
     val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
     val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
@@ -146,7 +145,5 @@ internal fun collectDiagnosticReport(context: Context): String {
         charging = if (status >= 0) status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL else null,
         requestedPermissions = packageInfo.requestedPermissions?.toList().orEmpty(),
     )
-    @Suppress("UNUSED_VARIABLE")
-    val appFlags = appInfo.flags
     return formatDiagnosticReport(snapshot)
 }

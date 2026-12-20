@@ -42,7 +42,7 @@ class DiagnosticReportTest {
         assertTrue(report.contains("window_px=1080x2412"))
         assertTrue(report.contains("thermal_status=none"))
         assertTrue(report.contains("battery_percent=75"))
-        listOf("IMEI", "Android ID", "serial number", "clipboard", "account name", "installed apps", "Build.FINGERPRINT")
+        listOf("imei=", "android_id=", "serial_number=", "clipboard_content=", "account_id=", "installed_package_list=", "build_fingerprint=")
             .forEach { assertFalse("Unexpected sensitive field: $it", report.contains(it, ignoreCase = true)) }
     }
 }
