@@ -890,11 +890,6 @@ private fun SamplePinnedPage(
 }
 
 @Composable
-private fun SampleLargeTitle(title: String, collapseProgress: Float) {
-    SampleLargeTitle(title, rememberUpdatedState(collapseProgress))
-}
-
-@Composable
 private fun SampleLargeTitle(title: String, collapse: State<Float>) {
     Text(
         title,
@@ -909,7 +904,7 @@ private fun SampleLargeTitle(title: String, collapse: State<Float>) {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                 val blurPx = 6.dp.toPx() * collapseProgress
                 clip = blurPx >= 0.5f
-                renderEffect = if (blurPx >= 0.5f) {
+                renderEffect = if (collapseProgress < 1f && blurPx >= 0.5f) {
                     createAnimatedBlurComposeRenderEffect(blurPx, android.graphics.Shader.TileMode.CLAMP, size)
                 } else null
             }
@@ -1887,10 +1882,9 @@ private fun ListDemo(bottomPadding: Dp) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     BindSamplePageScroll(if (grid) gridState else listState)
-    val collapseProgress = if (grid) rememberGlasmioHeaderCollapse(gridState) else rememberGlasmioHeaderCollapse(listState)
+    val collapseProgress = if (grid) rememberGlasmioHeaderCollapseState(gridState) else rememberGlasmioHeaderCollapseState(listState)
     val edgeProgress = if (grid) rememberGlasmioHeaderScrollEdgeState(gridState) else rememberGlasmioHeaderScrollEdgeState(listState)
     val headerEntry = LocalSampleHeaderEntry.current
-    val currentCollapse = rememberUpdatedState(collapseProgress)
     val currentRefresh = rememberUpdatedState(refresh)
     val headerActions = remember(grid, refreshing) {
         val layoutSymbol = if (grid) "list.bullet" else "rectangle.grid.2x2"
@@ -1905,7 +1899,7 @@ private fun ListDemo(bottomPadding: Dp) {
         )
     }
     SideEffect {
-        headerEntry.collapseProgress = currentCollapse
+        headerEntry.collapseProgress = collapseProgress
         headerEntry.actions = headerActions
     }
     val headerPadding = LocalSampleBodyPadding.current
