@@ -76,4 +76,9 @@ Scope: make this fork a privacy-first, offline-capable, reusable Liquid Glass en
 
 ## Ledger
 
-- W0: source confirmed as fork of NEORUAA/Glasmio; main baseline version 0.1.7 / versionCode 8; no releases or workflow runs present at inspection. Local build/device access must be established before target-device results can be claimed.
+- W0: source confirmed as fork of NEORUAA/Glasmio; main baseline version 0.1.7 / versionCode 8. The fork source manifests had no INTERNET permission; no releases or workflow runs were present at inspection.
+- W1: implemented source/dependency/merged-manifest privacy guard `scripts/verify_privacy.py`, wired into Build and Demo workflows, and changed the fork's Demo workflow to publish a rolling GitHub prerelease APK named `Water-demo.apk`. The sample manifest had no permissions at baseline. CI and packaged-APK verification remain unrun.
+- W2: added a local report preview and explicit Android share-sheet action, snapshot fields for device/API/ABI/display/memory/PSS/thermal/battery/permissions, manual workload checklist, and a unit test for report fields/redaction. The report is not automatically uploaded and contains no unique device IDs. Compilation and tests remain unverified.
+- W5: no APK size measurement or asset change yet; size optimization is pending evidence.
+- W6: release path is prepared to use the workflow runner's temporary debug signing key on this fork. At current head `28d2bd0aba31bb02c034f4b5be53532718fe4bbe`, the GitHub API showed zero workflow runs and zero releases. The local workspace has no Gradle or adb executable. The browser Actions session showed no runs; its secure sign-in request did not proceed. No APK has been built or uploaded.
+- W3/W4/W5/W6/W7: target-device performance profiling, visual comparison, measured optimization, final tests and release verification are still open. Do not claim Reno10 validation or provide a release download until the exact head has passed CI and its APK is verified.
