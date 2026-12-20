@@ -419,6 +419,10 @@ private fun SampleNavigation(
     val activeStack = tabStacks.getValue(selectedRoot)
     val currentKey by rememberUpdatedState(activeStack.last())
     val currentRoute = rememberUpdatedState(currentKey.sampleRouteName())
+    SideEffect {
+        val page = currentRoute.value
+        FrameDiagnostics.page = if (page in topLevelRoutes || catalog.any { it.route == page }) page else "Other"
+    }
     val headerEntries = remember { mutableMapOf<String, SampleHeaderEntry>() }
     fun headerEntry(key: String): SampleHeaderEntry = headerEntries.getOrPut(key) {
         val route = key.sampleRouteName()

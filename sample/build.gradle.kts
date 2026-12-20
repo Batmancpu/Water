@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.neoruaa.glasmio.sample"
         minSdk = 31
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.2.$versionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

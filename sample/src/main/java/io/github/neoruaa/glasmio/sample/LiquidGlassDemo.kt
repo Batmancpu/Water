@@ -49,7 +49,16 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import android.graphics.ImageDecoder
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -358,15 +367,14 @@ private fun LiquidGlassPreviewCard() {
                     }
                     .verticalScroll(scrollState, overscrollEffect = null, enabled = false),
             ) {
-                Image(
-                    painter = painterResource(R.drawable.glass_preview_apple_park),
+                PreviewPhoto(R.drawable.glass_preview_apple_park,
                     contentDescription = "Apple Park",
                     alignment = AbsoluteAlignment.CenterRight,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(316.dp)
-                        .alpha(heroFadeAlpha.value),
+                        .graphicsLayer { alpha = heroFadeAlpha.value },
                 )
 
                 Column(
@@ -424,8 +432,7 @@ private fun LiquidGlassPreviewCard() {
 
                 if (oakRidgeUnlocked) {
                     Spacer(Modifier.height(AppleParkSectionSpacing))
-                    Image(
-                        painter = painterResource(R.drawable.glass_preview_clarus),
+                    PreviewPhoto(R.drawable.glass_preview_clarus,
                         contentDescription = "Moof!",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().height(cardHeight).graphicsLayer {
@@ -491,8 +498,7 @@ private fun AppleParkPreviewSection(
     scaleCropBleed: Boolean = false,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Image(
-            painter = painterResource(imageResId),
+        PreviewPhoto(imageResId,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -708,4 +714,39 @@ private fun LiquidGlassDiffusionEndpoint(
             weight = FontWeight.Medium,
         )
     }
+}
+
+// Each card supplies fixed geometry, so decoding never changes the scroll range.
+private val photoDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+@Composable
+private fun PreviewPhoto(
+    resource: Int,
+    contentDescription: String,
+    modifier: Modifier,
+    contentScale: ContentScale,
+    alignment: androidx.compose.ui.Alignment = androidx.compose.ui.Alignment.Center,
+) {
+    val resources = LocalContext.current.resources
+    var target by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val painter by produceState<Painter>(
+        ColorPainter(Color.Transparent), resource, target, resources
+    ) {
+        val box = target
+        if (box.width <= 0 || box.height <= 0) return@produceState
+        value = withContext(photoDispatcher) {
+            val source = ImageDecoder.createSource(resources, resource)
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val size = info.size
+                val scale = maxOf(box.width.toDouble() / size.width,
+                    box.height.toDouble() / size.height).coerceAtMost(1.0)
+                decoder.setTargetSize(kotlin.math.ceil(size.width * scale).toInt(),
+                    kotlin.math.ceil(size.height * scale).toInt())
+            }
+            bitmap.prepareToDraw()
+            BitmapPainter(bitmap.asImageBitmap())
+        }
+    }
+    Image(painter, contentDescription, modifier.onSizeChanged { target = it },
+        alignment = alignment, contentScale = contentScale)
 }

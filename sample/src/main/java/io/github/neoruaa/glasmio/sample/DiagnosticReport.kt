@@ -76,6 +76,8 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         appendLine("active_frame_p99_ms=${frames.p99Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
         appendLine("frame_deadline_miss_percent=${frames.deadlineMissPercent?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
     }
+    if (frames.breakdown.isNotEmpty()) appendLine(frames.breakdown)
+    appendLine("Page at callback time (transitions may overlap). Phase percentiles are independent.")
     appendLine("source=Activity Window frame metrics while the opt-in FPS Counter is enabled")
     appendLine("These values include pipeline-budget normalization; they are not GPU-only timings.")
     appendLine()

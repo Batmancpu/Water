@@ -109,7 +109,7 @@ jobs:
             exit 0
           fi
 
-          tag=water-latest
+          tag="v0.2.$((100 + GITHUB_RUN_NUMBER))"
           digest="sha256:$(sha256sum "$APK" | cut -d ' ' -f 1)"
           source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           notes=$(printf 'Water demo for [`%s`](%s/commit/%s). [Actions run](%s/actions/runs/%s).\n' \
@@ -130,9 +130,3 @@ jobs:
           test "$(gh api "$release_api" --jq "$asset_digest")" = "$digest"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --notes "$notes" --draft=false --latest
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
-            -f sha="$GITHUB_SHA" -F force=true > /dev/null
-          old_apks=$(gh api "$release_api" --jq '.assets[] | select(.name != env.APK and (.name | endswith(".apk"))) | .id')
-          for asset_id in $old_apks; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
-          done
