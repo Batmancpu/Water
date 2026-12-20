@@ -38,7 +38,7 @@ All six libraries share version `0.1.7` and the Maven group `io.github.neoruaa.g
 
 ## Demo app
 
-[Download the Demo APK](https://github.com/NEORUAA/Glasmio/releases/latest/download/Glasmio-demo.apk)
+[Download the Demo APK](https://github.com/Batmancpu/Water/releases/latest/download/Water-demo.apk)
 
 The Demo requires Android 12 (API 31) or newer. SFCompose draws its icons, and the APK packages the symbols referenced in the library and Demo sources. It also bundles SF Pro upright and italic fonts for text.
 

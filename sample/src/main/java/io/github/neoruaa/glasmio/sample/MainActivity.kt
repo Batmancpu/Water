@@ -2173,6 +2173,7 @@ private fun DemoSettings(
                         checked = fpsCounter, onCheckedChange = onFpsCounter,
                         showTopSeparator = false,
                     )
+                    GlasmioDiagnosticReportRow()
                 }
             }
         }
