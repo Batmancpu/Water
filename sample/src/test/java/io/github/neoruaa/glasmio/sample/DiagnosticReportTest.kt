@@ -15,8 +15,8 @@ class DiagnosticReportTest {
         }
         val snapshot = FrameDiagnostics.snapshot()
         assertEquals(2_400, snapshot.sampleCount)
-        assertEquals(0.0417f, snapshot.minRefreshHz!!, 1f)
-        assertEquals(0.0417f, snapshot.maxRefreshHz!!, 1f)
+        assertEquals(120f, snapshot.minRefreshHz!!, 1f)
+        assertEquals(120f, snapshot.maxRefreshHz!!, 1f)
         assertEquals(100f / 2_400f, snapshot.deadlineMissPercent!!, 0.01f)
         FrameDiagnostics.reset()
     }
