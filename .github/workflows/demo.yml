@@ -123,7 +123,8 @@ jobs:
             jq -er 'select(.isPrerelease) | .databaseId')
           release_api="repos/$GITHUB_REPOSITORY/releases/$id"
           asset_digest='.assets[] | select(.name == env.APK and .state == "uploaded") | .digest'
-          if [[ -z "$(gh api "$release_api" --jq "$asset_digest")" ]]; then
+          current_digest=$(gh api "$release_api" --jq "$asset_digest" 2>/dev/null || true)
+          if [[ "$current_digest" != "$digest" ]]; then
             gh release upload "$tag" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
           fi
           test "$(gh api "$release_api" --jq "$asset_digest")" = "$digest"
