@@ -117,7 +117,7 @@ jobs:
 
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null; then
             gh release create "$tag" "$APK" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --release --latest=false --title 'Water Demo Prerelease' --notes "$notes"
+              --target "$GITHUB_SHA" --latest --title 'Water Demo Release' --notes "$notes"
           fi
           id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId,isPrerelease |
             jq -er 'select(.isPrerelease == false) | .databaseId')
@@ -129,7 +129,7 @@ jobs:
           fi
           test "$(gh api "$release_api" --jq "$asset_digest")" = "$digest"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --notes "$notes" --draft=false --release --latest=false
+            --notes "$notes" --draft=false --latest
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
             -f sha="$GITHUB_SHA" -F force=true > /dev/null
           old_apks=$(gh api "$release_api" --jq '.assets[] | select(.name != env.APK and (.name | endswith(".apk"))) | .id')
