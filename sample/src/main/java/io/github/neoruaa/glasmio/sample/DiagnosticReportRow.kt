@@ -22,6 +22,14 @@ import io.github.neoruaa.glasmio.ui.GlasmioListRow
 internal fun GlasmioDiagnosticReportRow() {
     val context = LocalContext.current
     var report by remember { mutableStateOf<String?>(null) }
+    val lab = LocalWaterLab.current
+    if (lab != null) GlasmioListRow(
+        "Run performance benchmark",
+        subtitle = "About 2 minutes · sheets, switch and colors · local report opens when finished",
+        showTopSeparator = true,
+        showDisclosure = true,
+        onClick = { lab.running = true },
+    )
     GlasmioListRow(
         "Create diagnostic report",
         subtitle = "Local device and rendering baseline; nothing uploads automatically",
@@ -29,9 +37,15 @@ internal fun GlasmioDiagnosticReportRow() {
         showDisclosure = true,
         onClick = { report = collectDiagnosticReport(context) },
     )
-    report?.let { contents ->
+    report?.let { contents -> WaterReportDialog(contents) { report = null } }
+}
+
+@Composable
+internal fun WaterReportDialog(contents: String, close: () -> Unit) {
+    val context = LocalContext.current
+    androidx.compose.runtime.key(contents) {
         AlertDialog(
-            onDismissRequest = { report = null },
+            onDismissRequest = { close() },
             title = { Text("Local diagnostic report") },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
@@ -46,11 +60,11 @@ internal fun GlasmioDiagnosticReportRow() {
                         putExtra(Intent.EXTRA_TEXT, contents)
                     }
                     context.startActivity(Intent.createChooser(send, "Share diagnostic report"))
-                    report = null
+                    close()
                 }) { Text("Share manually") }
             },
             dismissButton = {
-                TextButton(onClick = { report = null }) { Text("Close") }
+                TextButton(onClick = { close() }) { Text("Close") }
             },
         )
     }

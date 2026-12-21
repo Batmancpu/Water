@@ -106,19 +106,24 @@ fun BackdropEffectScope.nativeControlLens(
         if (!fusedExtract) {
             val linearExtract = scope.supportsNativeGlassHardwareLinearSampling
             val extractKey = "Glasmio.ControlLens.extractAtlas.$managed.warp=$small.linear=$linearExtract"
-            val atlasExtract = obtainRuntimeShader(extractKey,
-                scope.cachedResource("$extractKey.source") {
+            val extractSource = scope.cachedResource("$extractKey.source") {
                     colorFunctions + nativeControlLensExtractShaderFunctions(small, linearExtract) +
                         NativeControlLensExtractAtlasMain
-                }).asAndroidRuntimeShader()
-            atlasExtract.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
-            atlasExtract.setFloatUniform("size", size.width, size.height)
-            atlasExtract.setFloatUniform("cornerRadii", glassCornerRadii(shape, size, layoutDirection, this))
-            atlasExtract.setFloatUniform("extractOrigin", padding, padding)
-            atlasExtract.setFloatUniform("extractScale", blurScale)
-            atlasExtract.setFloatUniform("extractWarp", if (small) 1f else 0f, belowAmount, 36.dp.toPx())
-            atlasExtract.setFloatUniform("blurredSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
-            stages += RenderEffect.createRuntimeShaderEffect(atlasExtract, "content")
+                }
+            fun privateExtract() = obtainRuntimeShader(extractKey, extractSource).asAndroidRuntimeShader()
+            fun extract(atlasExtract: android.graphics.RuntimeShader): RenderEffect {
+                atlasExtract.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
+                atlasExtract.setFloatUniform("size", size.width, size.height)
+                atlasExtract.setFloatUniform("cornerRadii", glassCornerRadii(shape, size, layoutDirection, this))
+                atlasExtract.setFloatUniform("extractOrigin", padding, padding)
+                atlasExtract.setFloatUniform("extractScale", blurScale)
+                atlasExtract.setFloatUniform("extractWarp", if (small) 1f else 0f, belowAmount, 36.dp.toPx())
+                atlasExtract.setFloatUniform("blurredSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
+                return RenderEffect.createRuntimeShaderEffect(atlasExtract, "content")
+            }
+            stages += if (small && scope.supportsNativeControlLensConsumerSharing)
+                NativeThumbProducers.snapshot(extractSource, ::privateExtract, ::extract)
+            else extract(privateExtract())
         }
         val weights = scope.cachedResource("Glasmio.ControlLens.GaussianWeights") { NativeControlGaussianWeights() }
         weights.update(blur * blurScale)
@@ -130,21 +135,26 @@ fun BackdropEffectScope.nativeControlLens(
                 unwarpedSource = fusedExtract)
         }
         for (axis in 0..1) {
-            val pass = obtainRuntimeShader("$gaussianKey.$axis",
-                gaussianSource).asAndroidRuntimeShader()
-            pass.setFloatUniform("gaussianAxis", if (axis == 0) 1f else 0f, if (axis == 1) 1f else 0f)
-            pass.setFloatUniform("gaussianRadius", weights.radius.toFloat())
-            pass.setFloatUniform("gaussianWeights", weights.values)
-            pass.setFloatUniform("gaussianTotal", weights.total)
-            pass.setFloatUniform("gaussianSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
-            if (fusedExtract) {
-                // Stage 0 pre-scales the raw plane by blurScale (0.25x) into the quarter-sized FBO
-                // before Gaussian H runs, avoiding a 16x oversized FBO and fragment invocation count.
-                pass.setFloatUniform("gaussianInputScale", 1f)
-                pass.setFloatUniform("gaussianInputSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
+            fun privatePass() = obtainRuntimeShader("$gaussianKey.$axis", gaussianSource).asAndroidRuntimeShader()
+            fun gaussian(pass: android.graphics.RuntimeShader): RenderEffect {
+                pass.setFloatUniform("gaussianAxis", if (axis == 0) 1f else 0f, if (axis == 1) 1f else 0f)
+                pass.setFloatUniform("gaussianRadius", weights.radius.toFloat())
+                pass.setFloatUniform("gaussianWeights", weights.values)
+                pass.setFloatUniform("gaussianTotal", weights.total)
+                pass.setFloatUniform("gaussianSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
+                if (fusedExtract) {
+                    // Stage 0 pre-scales the raw plane by blurScale (0.25x) into the quarter-sized FBO
+                    // before Gaussian H runs, avoiding a 16x oversized FBO and fragment invocation count.
+                    pass.setFloatUniform("gaussianInputScale", 1f)
+                    pass.setFloatUniform("gaussianInputSize", blurredSize.width.toFloat(), blurredSize.height.toFloat())
+                }
+                if (!planeOnlyBlur) pass.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
+                return RenderEffect.createRuntimeShaderEffect(pass, "content")
             }
-            if (!planeOnlyBlur) pass.setFloatUniform("planeSize", base.width.toFloat(), base.height.toFloat())
-            stages += RenderEffect.createRuntimeShaderEffect(pass, "content")
+            // All axis-specific uniforms are set before snapshotting each pass.
+            stages += if (small && scope.supportsNativeControlLensConsumerSharing)
+                NativeThumbProducers.snapshot(gaussianSource, ::privatePass, ::gaussian)
+            else gaussian(privatePass())
         }
         null
     } else if (producesBlur) nativeControlLensReferenceProducer(style, liftProgress) else null

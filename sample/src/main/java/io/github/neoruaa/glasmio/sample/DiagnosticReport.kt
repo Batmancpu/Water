@@ -44,7 +44,7 @@ internal data class DiagnosticSnapshot(
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER / GLASMIO LOCAL DIAGNOSTIC REPORT v1")
+    appendLine("WATER / GLASMIO LOCAL DIAGNOSTIC REPORT v2")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     appendLine("APP")
@@ -64,7 +64,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("AGSL_platform_eligible=${snapshot.runtimeShaderPlatformEligible} (driver execution path requires device validation)")
     appendLine("GPU_renderer=not queried by this report")
     appendLine()
-    appendLine("ACTIVITY WINDOW FRAME PACING")
+    appendLine("WINDOW FRAME PACING (combined samples, not display FPS)")
     val frames = snapshot.framePerformance
     if (frames.sampleCount == 0) {
         appendLine("frame_metrics=unavailable; enable FPS Counter and repeat the checklist first")
@@ -78,7 +78,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     }
     if (frames.breakdown.isNotEmpty()) appendLine(frames.breakdown)
     appendLine("Page at callback time (transitions may overlap). Phase percentiles are independent.")
-    appendLine("source=Activity Window frame metrics while the opt-in FPS Counter is enabled")
+    appendLine("source=Activity and sheet Window metrics during opt-in monitoring. First draws separate. OS delay includes scheduling.")
     appendLine("These values include pipeline-budget normalization; they are not GPU-only timings.")
     appendLine()
     appendLine("MEMORY AND THERMAL")
@@ -96,14 +96,8 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("APP PERMISSIONS")
     if (snapshot.requestedPermissions.isEmpty()) appendLine("none") else snapshot.requestedPermissions.sorted().forEach { appendLine(it) }
     appendLine()
-    appendLine("MANUAL BASELINE CHECKLIST")
-    appendLine("0. Turn on Settings > Diagnostics > FPS Counter before the run; this collects only a bounded in-memory frame sample.")
-    appendLine("1. Record idle for 30 seconds.")
-    appendLine("2. Open each material sample and perform the same slow and fast list scrolls.")
-    appendLine("3. Repeat navigation selection, press/hold, menu open/close, and sheet drag/dismiss 10 times.")
-    appendLine("4. Repeat the same sequence once after the phone is warm; note visible stutter and where it occurs.")
-    appendLine("5. Send the report and those observations back manually. Do not include personal content.")
-    appendLine()
+    appendLine("Timings are milliseconds. Raw includes pipeline overlap. Worst row fields belong to one frame.")
+    appendLine("Lost callbacks are missing measurements. Sparse idle draws do not measure animation speed.")
     appendLine("LIMITS")
     appendLine("No unique device identifiers, user content, audio, clipboard, URLs, installed-app inventory, or sensor history are collected.")
     appendLine("Android does not expose every GPU counter or battery-cell/thermal sensor to ordinary apps. Unavailable values are not inferred.")

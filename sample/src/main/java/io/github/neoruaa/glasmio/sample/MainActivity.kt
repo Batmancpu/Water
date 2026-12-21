@@ -22,6 +22,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -260,7 +261,14 @@ class MainActivity : ComponentActivity() {
                             glassDiffusion = glassDiffusion,
                         ),
                     ) {
+                        val lab = remember { WaterLab() }
+                        val monitoring = preferences.fpsCounter || lab.running
+                        val monitor: (@Composable (android.view.Window) -> Unit)? = if (monitoring) {
+                            { dialog -> DemoFpsCounter(Modifier.statusBarsPadding(), dialog, lab.running) }
+                        } else null
                         CompositionLocalProvider(
+                            LocalWaterLab provides lab,
+                            LocalSheetFrameObserver provides monitor,
                             LocalSampleAssets provides loadedAssets,
                             LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                         ) {
@@ -275,11 +283,13 @@ class MainActivity : ComponentActivity() {
                                     preferences.separateNavigationItem, { updatePreferences(preferences.copy(separateNavigationItem = it)) },
                                     preferences.alwaysExpandNavigationBar, { updatePreferences(preferences.copy(alwaysExpandNavigationBar = it)) },
                                 )
-                                if (preferences.fpsCounter) DemoFpsCounter(
+                                if (monitoring) DemoFpsCounter(
                                     Modifier.align(Alignment.TopEnd).statusBarsPadding()
                                         .windowInsetsPadding(WindowInsets.captionBar.only(WindowInsetsSides.Top))
-                                        .padding(top = 70.dp, end = 12.dp).testTag("demo-fps-counter"),
+                                        .padding(top = 70.dp, end = 12.dp).testTag("demo-fps-counter"), silent = lab.running,
                                 )
+                                if (lab.running) WaterExercise(lab)
+                                lab.result?.let { result -> WaterReportDialog(result) { lab.result = null } }
                             }
                         }
                     }
@@ -2392,7 +2402,7 @@ private enum class SheetDemoMode(val title: String) {
 }
 
 @Composable
-private fun SheetsDemo(layout: SamplePageLayout) {
+private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(SheetDemoMode.Resizable) }
     var actionSheet by rememberSaveable { mutableStateOf(false) }
@@ -2400,6 +2410,11 @@ private fun SheetsDemo(layout: SamplePageLayout) {
     var sheetText by rememberSaveable { mutableStateOf("") }
     var inputSheetText by rememberSaveable { mutableStateOf("") }
     var inputSheetNotifications by rememberSaveable { mutableStateOf(true) }
+    if (lab != null) LaunchedEffect(lab.sheet) {
+        mode = SheetDemoMode.Fixed
+        sheet = lab.sheet == 1
+        actionSheet = lab.sheet == 2
+    }
     val sheetListState = rememberLazyListState()
     val sheetEdgeProgress = rememberGlasmioHeaderScrollEdge(sheetListState)
     DemoList(layout) {
@@ -2533,5 +2548,161 @@ private fun SheetDemoOptions(notifications: Boolean, onNotificationsChange: (Boo
         )
         GlasmioListRow("Privacy", systemName = "lock", onClick = {})
         GlasmioListRow("Appearance", systemName = "circle.lefthalf.filled", onClick = {})
+    }
+}
+
+internal class WaterLab {
+    var running by mutableStateOf(false)
+    var result by mutableStateOf<String?>(null)
+    var sheet by mutableIntStateOf(0)
+    var picker by mutableStateOf(false)
+    var switches by mutableStateOf(false)
+    var label by mutableStateOf("Preparing")
+    val down = mutableStateOf(false)
+    val tick = mutableIntStateOf(0)
+    fun stop() {
+        running = false
+        sheet = 0
+        picker = false
+        switches = false
+        down.value = false
+        tick.intValue = 0
+        FrameDiagnostics.stage = null
+    }
+}
+
+internal val LocalWaterLab = staticCompositionLocalOf<WaterLab?> { null }
+
+@Composable
+private fun WaterExercise(lab: WaterLab) {
+    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.activity.compose.BackHandler { lab.stop() }
+    DisposableEffect(view, lifecycle) {
+        val keep = view.keepScreenOn
+        view.keepScreenOn = true
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) lab.stop()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            view.keepScreenOn = keep
+            FrameDiagnostics.stage = null
+        }
+    }
+    val bg = LocalGlassColors.current.groupedBackground
+    GlasmioBackdropHost(
+        sampledColor = bg, modifier = Modifier.fillMaxSize().background(bg),
+        overlayContent = {
+            val list = rememberLazyListState()
+            if (!lab.switches) {
+                SheetsDemo(SamplePageLayout("Sheets", PaddingValues(top = 124.dp), list,
+                    remember { mutableFloatStateOf(0f) }), lab)
+            } else {
+                var checked by remember { mutableStateOf(false) }
+                var color by remember { mutableStateOf(Color.Blue) }
+                val assets = LocalSampleAssets.current
+                Column(Modifier.fillMaxSize().padding(top = 160.dp, start = 18.dp, end = 18.dp)) {
+                    GlasmioGroupedList {
+                        GlasmioListRow("Switch", showTopSeparator = false, trailing = {
+                            CompositionLocalProvider(LocalSwitchExercise provides lab.down) {
+                                GlasmioSwitch(checked, { checked = it })
+                            }
+                        })
+                    }
+                }
+                LaunchedEffect(lab.down.value) {
+                    if (lab.down.value) {
+                        delay(440)
+                        checked = !checked
+                    }
+                }
+                CompositionLocalProvider(LocalPickerExercise provides lab.tick) {
+                    GlasmioColorPicker(lab.picker, color, { color = it }, { lab.stop() }, "Colors",
+                        eyedropperSource = if (LocalGlassColors.current.isDark) assets.darkWallpaper else assets.lightWallpaper)
+                }
+            }
+            Box(Modifier.fillMaxSize().clickable(
+                interactionSource = null, indication = null, onClick = { lab.stop() },
+            )) {
+                Text("Water benchmark · " + lab.label + "\nTap here to stop", color = LocalGlassColors.current.content,
+                    modifier = Modifier.statusBarsPadding().padding(16.dp))
+            }
+        },
+    )
+    LaunchedEffect(lab) {
+        val log = StringBuilder()
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun checkpoint(name: String) {
+            val gc = android.os.Debug.getRuntimeStat("art.gc.gc-count")
+            val pause = android.os.Debug.getRuntimeStat("art.gc.gc-time")
+            val cpu = android.os.Process.getElapsedCpuTime()
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            log.appendLine("$name elapsed_ms=${android.os.SystemClock.elapsedRealtime()-started} process_cpu_ms=$cpu gc_count=$gc gc_ms=$pause native_bytes=${android.os.Debug.getNativeHeapAllocatedSize()} thermal=${power?.currentThermalStatus}")
+        }
+        fun stage(name: String) {
+            FrameDiagnostics.stage = name
+            lab.label = name
+        }
+        FrameDiagnostics.reset(true)
+        stage("Idle")
+        checkpoint("start")
+        delay(3500)
+        for (round in 1..2) {
+            for (type in 1..2) {
+                val name = if (type == 1) "Fixed" else "Action"
+                repeat(6) {
+                    stage("R$round $name open")
+                    lab.sheet = type
+                    delay(1050)
+                    stage("R$round $name close")
+                    lab.sheet = 0
+                    delay(950)
+                }
+                checkpoint("R$round $name")
+            }
+            stage("R$round controls setup")
+            lab.switches = true
+            delay(1000)
+            stage("R$round switch hold")
+            repeat(8) {
+                lab.down.value = true
+                delay(670)
+                lab.down.value = false
+                delay(730)
+            }
+            checkpoint("R$round switch")
+            repeat(3) {
+                stage("R$round picker open")
+                lab.tick.intValue = 0
+                lab.picker = true
+                delay(1000)
+                for (mode in 0..2) {
+                    stage("R$round " + listOf("grid", "spectrum", "channels")[mode])
+                    val start = withFrameNanos { it }
+                    do {
+                        val elapsed = withFrameNanos { it } - start
+                        lab.tick.intValue = mode * 1000 + (elapsed / 16_666_667L).toInt().coerceIn(0, 999)
+                    } while (elapsed < 1_100_000_000L)
+                }
+                stage("R$round picker close")
+                lab.picker = false
+                delay(1050)
+            }
+            checkpoint("R$round picker")
+            stage("Between rounds")
+            lab.switches = false
+            delay(900)
+        }
+        checkpoint("finish")
+        val acceleration = view.isHardwareAccelerated
+        val shader = isRuntimeShaderSupported()
+        val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
+        lab.result = report + "\nWATER AUTOMATED RUN · two passes, scripted state changes, no synthetic touch\n" +
+            "hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" + log.toString()
+        lab.stop()
+        FrameDiagnostics.reset()
     }
 }

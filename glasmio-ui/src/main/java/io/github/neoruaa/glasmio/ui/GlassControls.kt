@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -183,6 +184,12 @@ fun GlasmioSwitch(
             },
             lensStyle = NativeControlLensStyle.SwitchThumb,
         )
+    }
+    val exercise = LocalSwitchExercise.current
+    if (exercise != null) LaunchedEffect(animation, exercise) {
+        androidx.compose.runtime.snapshotFlow { exercise.value }.collect { down ->
+            if (down) animation.press() else if (animation.pressProgress > 0f) animation.release()
+        }
     }
     LaunchedEffect(checked, enabled, animation, settleRequest) {
         didDrag = false

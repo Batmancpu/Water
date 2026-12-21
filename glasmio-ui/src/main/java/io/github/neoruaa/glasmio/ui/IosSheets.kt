@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -704,7 +705,11 @@ fun GlasmioBottomSheet(
                 }
                 Box(
                     Modifier.fillMaxSize()
-                        .graphicsLayer { alpha = sheetState.presentationProgress }
+                        .graphicsLayer {
+                            // A single solid scrim, without overlapping children or ripple.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                            alpha = sheetState.presentationProgress
+                        }
                         .background(Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.2f))
                         .then(if (dismissOnClickOutside && !fullScreen) Modifier.clickable(
                             interactionSource = null, indication = null, onClick = dismiss,
@@ -1033,8 +1038,19 @@ fun GlasmioBottomSheet(
                     }
                 }
                 with(lensHost) { Render() }
+                val observer = LocalSheetFrameObserver.current
+                if (window != null && observer != null) {
+                    Box(Modifier.align(Alignment.TopEnd)) { observer(window) }
+                }
                 }
             }
         }
     }
 }
+
+/** An optional per-window overlay. Consumers own listener lifetime and consent. */
+val LocalSheetFrameObserver = staticCompositionLocalOf<(@Composable (android.view.Window) -> Unit)?> { null }
+
+/** Scoped only to a standalone component exercise. */
+val LocalSwitchExercise = staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>?> { null }
+val LocalPickerExercise = staticCompositionLocalOf<androidx.compose.runtime.State<Int>?> { null }

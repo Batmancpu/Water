@@ -84,3 +84,17 @@ internal object NativeControlLensConsumerShaders {
         configure: (RuntimeShader) -> RenderEffect,
     ): RenderEffect = pools.get().snapshot(source, privateShader, configure)
 }
+
+/** No scopes, Contexts, input shaders or bitmaps are retained by the shared cache. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal object NativeThumbProducers {
+    private val pools = object : ThreadLocal<NativeControlLensConsumerPool>() {
+        override fun initialValue(): NativeControlLensConsumerPool = NativeControlLensConsumerPool()
+    }
+
+    fun snapshot(
+        source: String,
+        privateShader: () -> RuntimeShader,
+        configure: (RuntimeShader) -> RenderEffect,
+    ): RenderEffect = pools.get().snapshot(source, privateShader, configure)
+}

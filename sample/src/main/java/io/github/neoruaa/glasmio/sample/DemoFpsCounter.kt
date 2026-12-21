@@ -29,13 +29,13 @@ import kotlin.math.roundToLong
 
 /** Counts rendered Activity-window frames without requesting additional animation frames. */
 @Composable
-internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
-    val window = LocalActivity.current?.window ?: return
+internal fun DemoFpsCounter(modifier: Modifier = Modifier, sheet: Window? = null, silent: Boolean = false) {
+    val window = sheet ?: LocalActivity.current?.window ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var fps by remember(window) { mutableIntStateOf(0) }
     var lowFps by remember(window) { mutableIntStateOf(-1) }
 
-    DisposableEffect(window, lifecycle) {
+    DisposableEffect(window, lifecycle, silent) {
         val mainHandler = Handler(Looper.getMainLooper())
         var stopMonitoring: (() -> Unit)? = null
 
@@ -61,6 +61,8 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
             val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
                 if (active.get()) {
                     // Dropped reports still represent rendered frames, not dropped frames.
+                    FrameDiagnostics.observe(metrics, framePeriod, droppedReports, sheet != null)
+                    if (silent) return@OnFrameMetricsAvailableListener
                     frames += 1 + droppedReports
                     val duration = activeFrameDurationNanos(
                         totalDuration = metrics.getMetric(FrameMetrics.TOTAL_DURATION),
@@ -69,10 +71,7 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
                         firstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L,
                     )
                     if (duration != null) {
-                        FrameDiagnostics.record(duration, framePeriod,
-                            metrics.getMetric(FrameMetrics.GPU_DURATION),
-                            metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),
-                            metrics.getMetric(FrameMetrics.DRAW_DURATION))
+
                         val index = (firstSample + sampleCount) % intervals.size
                         intervals[index] = duration
                         timestamps[index] = System.nanoTime()
@@ -118,7 +117,7 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
                 }
             }
             window.addOnFrameMetricsAvailableListener(listener, callbackHandler)
-            callbackHandler.postDelayed(update, 1_000L)
+            if (!silent) callbackHandler.postDelayed(update, 1_000L)
             stopMonitoring = {
                 active.set(false)
                 callbackHandler.removeCallbacks(update)
@@ -148,8 +147,9 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier) {
         }
     }
 
+    if (silent) return
     Text(
-        text = "FPS $fps · 1% Low ${if (lowFps >= 0) lowFps.toString() else "—"}",
+        text = if (fps <= 2) "Idle / sparse" else "FPS $fps · 1% Low ${if (lowFps >= 0) lowFps.toString() else "—"}",
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),

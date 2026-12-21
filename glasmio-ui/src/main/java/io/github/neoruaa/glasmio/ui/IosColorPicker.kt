@@ -174,6 +174,15 @@ fun GlasmioColorPicker(
             }
         }
     }
+    val exercise = LocalPickerExercise.current
+    if (exercise != null && visible) LaunchedEffect(exercise) {
+        snapshotFlow { exercise.value }.collect { tick ->
+            mode = (tick / 1000).coerceIn(0, 2)
+            val step = tick % 1000
+            pick(if (mode == 0) IosColorGrid[step % 10][step % 12]
+                else spectrumColorAt(Offset((step % 100) / 100f, (step % 80) / 80f)))
+        }
+    }
     val opacity = color.alpha
     val scrollState = rememberScrollState()
     LaunchedEffect(visible) {
@@ -575,6 +584,7 @@ private fun Eyedropper(source: ImageBitmap, label: String, onPick: (Color) -> Un
 
 @Composable
 private fun ColorPickerGrid(color: Color, onPick: (Color) -> Unit) {
+    val latestPick = rememberUpdatedState(onPick)
     val opaqueColor = color.copy(alpha = 1f).toArgb()
     val rowIndex = IosColorGrid.indexOfFirst { row -> row.any { it.toArgb() == opaqueColor } }
     val columnIndex = IosColorGrid.getOrNull(rowIndex)?.indexOfFirst { it.toArgb() == opaqueColor } ?: -1
@@ -625,10 +635,7 @@ private fun ColorPickerGrid(color: Color, onPick: (Color) -> Unit) {
             IosColorGrid.forEach { row ->
                 Row(Modifier.fillMaxWidth().weight(1f)) {
                     row.forEach { swatch ->
-                        Box(
-                            Modifier.weight(1f).fillMaxSize().background(swatch).swatchLabel(swatch, color)
-                                .clickable { onPick(swatch) },
-                        )
+                        GridCell(swatch, swatch.toArgb() == opaqueColor, latestPick)
                     }
                 }
             }
@@ -662,17 +669,7 @@ fun GlasmioColorWell(
 
 @Composable
 private fun SpectrumPicker(color: Color, label: String, onColor: (Color) -> Unit) {
-    val spectrum = remember {
-        val side = 256
-        val shades = List(side) { spectrumShade((it + .5f) / side) }
-        val hues = List(side) { spectrumHue((it + .5f) / side) }
-        val pixels = IntArray(side * side) { index ->
-            val hue = hues[index / side]
-            val (scale, bias) = shades[index % side]
-            Color(hue.red * scale + bias, hue.green * scale + bias, hue.blue * scale + bias).toArgb()
-        }
-        Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).asImageBitmap()
-    }
+    val spectrum = sharedSpectrum
     val selectedPosition = remember(color) { spectrumPositionOf(color) }
     val latest by rememberUpdatedState(onColor)
     var pickedPoint by remember { mutableStateOf<Pair<Color, Offset>?>(null) }
@@ -778,4 +775,26 @@ private fun ChannelField(label: String, value: String, hex: Boolean, onValue: (I
         keyboardOptions = KeyboardOptions(keyboardType = if (hex) KeyboardType.Ascii else KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
     )
+}
+
+private val sharedSpectrum by lazy {
+        val side = 256
+        val shades = List(side) { spectrumShade((it + .5f) / side) }
+        val hues = List(side) { spectrumHue((it + .5f) / side) }
+        val pixels = IntArray(side * side) { index ->
+            val hue = hues[index / side]
+            val (scale, bias) = shades[index % side]
+            Color(hue.red * scale + bias, hue.green * scale + bias, hue.blue * scale + bias).toArgb()
+        }
+        Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.GridCell(
+    swatch: Color, chosen: Boolean, pick: androidx.compose.runtime.State<(Color) -> Unit>,
+) {
+    val label = remember(swatch) { "#%06X".format(swatch.toArgb() and 0xffffff) }
+    Box(Modifier.weight(1f).fillMaxSize().background(swatch)
+        .semantics { contentDescription = label; selected = chosen }
+        .clickable { pick.value(swatch) })
 }
