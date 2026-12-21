@@ -1,3 +1,7 @@
+## 2026-12-21 · Consumer readiness
+
+[Player integration contract](PLAYER_INTEGRATION.md) records the future library boundary, SDK compatibility issue, device evidence and staged handoff. Existing Water optimization remains active. No merger until separate approval.
+
 # Water / Glasmio Owner Plan
 
 Status: active

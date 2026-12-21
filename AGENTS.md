@@ -1,3 +1,7 @@
+## 2026-12-21 · Future Player consumer
+
+Read [the shared integration contract](docs/PLAYER_INTEGRATION.md) alongside [the Water plan](docs/WATER_MASTER_PLAN.md). Continue independently authorized Water optimization. Keep the six libraries reusable and the sample separate. No Player integration or dependency changes from this planning note.
+
 # Adaptive navigation terminology
 
 - Use `Horizontal` for the bottom bar style and “short landscape window” when
