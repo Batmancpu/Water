@@ -25,7 +25,7 @@ internal fun GlasmioDiagnosticReportRow() {
     val lab = LocalWaterLab.current
     if (lab != null) GlasmioListRow(
         "Run performance benchmark",
-        subtitle = "About 2 minutes · sheets, switch and colors · local report opens when finished",
+        subtitle = "About 3 minutes · catalog, menus, sliders, sheets, switch and colors · local report opens when finished",
         showTopSeparator = true,
         showDisclosure = true,
         onClick = { lab.running = true },

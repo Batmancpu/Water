@@ -401,6 +401,7 @@ private fun SampleNavigation(
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val navigationDensity = LocalDensity.current.density
+    val tour = LocalWaterTour.current
     val topLevelKeys = rememberSaveable(
         saver = listSaver<Map<String, String>, String>(
             save = { map -> map.entries.flatMap { listOf(it.key, it.value) } },
@@ -493,6 +494,17 @@ private fun SampleNavigation(
             stack.add(sampleEntryKey(route, "Home", level = 1))
         }
         selectedRoot = "Home"
+    }
+    if (tour != null) {
+        LaunchedEffect(tour.route) {
+            val destination = tour.route
+            when {
+                destination == "Back" -> navigateBack()
+                destination in topLevelRoutes -> selectTab(destination)
+                else -> selectComponent(destination)
+            }
+        }
+        SideEffect { tour.observed = currentRoute.value }
     }
     val navigationBackdrop = rememberLayerBackdrop()
     val headerMotion = remember {
@@ -925,6 +937,14 @@ private fun SampleLargeTitle(title: String, collapse: State<Float>) {
 
 @Composable
 private fun DemoList(layout: SamplePageLayout, content: LazyListScope.() -> Unit) {
+    val exercise = LocalWaterTour.current
+    if (exercise != null) LaunchedEffect(layout.listState, exercise.route) {
+        if (exercise.route == layout.title && layout.title !in listOf("Controls", "Menus")) {
+            delay(300)
+            if (layout.listState.layoutInfo.totalItemsCount > 1)
+                layout.listState.animateScrollToItem(minOf(3, layout.listState.layoutInfo.totalItemsCount - 1))
+        }
+    }
     LazyColumn(
         state = layout.listState,
         flingBehavior = rememberGlasmioFlingBehavior(),
@@ -1371,6 +1391,24 @@ private fun ControlsDemo(layout: SamplePageLayout) {
     var segment by rememberSaveable { mutableIntStateOf(0) }
     var iconSegment by rememberSaveable { mutableIntStateOf(1) }
     var adaptivePosition by rememberSaveable { mutableFloatStateOf(.5f) }
+    val tour = LocalWaterTour.current
+    if (tour != null) LaunchedEffect(tour.sweep) {
+        if (tour.sweep) {
+            layout.listState.animateScrollToItem(2)
+            val start = withFrameNanos { it }
+            do {
+                val time = (withFrameNanos { it } - start) / 1_000_000f
+                val f = 1f - kotlin.math.abs(time % 1200f - 600f) / 600f
+                value = f
+                continuousWithIcons = 1f - f
+                steppedValue = (f * 4).roundToInt() / 4f
+                steppedWithIcons = 1f - steppedValue
+                magneticValue = f
+                balance = f * 2 - 1
+            } while (time < 4000f)
+            layout.listState.animateScrollToItem(0)
+        }
+    }
     var adaptiveMode by rememberSaveable { mutableIntStateOf(4) }
     var groupedAdaptivePosition by rememberSaveable { mutableFloatStateOf(.4f) }
     var color by remember { mutableStateOf(Color(0xFF0088FF)) }
@@ -1891,6 +1929,17 @@ private fun ListDemo(bottomPadding: Dp) {
     }
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    val exercise = LocalWaterTour.current
+    if (exercise != null) LaunchedEffect(exercise.route) {
+        if (exercise.route == "Lists") {
+            delay(300)
+            listState.animateScrollToItem(6)
+            grid = true
+            delay(400)
+            gridState.animateScrollToItem(10)
+            gridState.animateScrollToItem(0)
+        }
+    }
     BindSamplePageScroll(if (grid) gridState else listState)
     val collapseProgress = if (grid) rememberGlasmioHeaderCollapseState(gridState) else rememberGlasmioHeaderCollapseState(listState)
     val edgeProgress = if (grid) rememberGlasmioHeaderScrollEdgeState(gridState) else rememberGlasmioHeaderScrollEdgeState(listState)
@@ -2272,6 +2321,13 @@ private fun MenusDemo(bottomPadding: Dp, dark: Boolean, onDark: (Boolean) -> Uni
     var popoverText by rememberSaveable { mutableStateOf("") }
     val nestedAnchor = rememberGlasmioMenuAnchorState()
     val toolbarAnchor = rememberGlasmioMenuAnchorState()
+    val tour = LocalWaterTour.current
+    if (tour != null) LaunchedEffect(tour.menu) {
+        expanded = tour.menu == 1
+        nestedMenu = tour.menu == 2
+        appearancePopover = tour.menu == 3
+        alert = tour.menu == 4
+    }
     val headerEntry = LocalSampleHeaderEntry.current
     val headerActions = remember(dark, toolbarAnchor) {
         listOf(
@@ -2551,7 +2607,14 @@ private fun SheetDemoOptions(notifications: Boolean, onNotificationsChange: (Boo
     }
 }
 
+private val LocalWaterTour = staticCompositionLocalOf<WaterLab?> { null }
+
 internal class WaterLab {
+    var touring by mutableStateOf(false)
+    var route by mutableStateOf("Home")
+    var observed = ""
+    var menu by mutableIntStateOf(0)
+    var sweep by mutableStateOf(false)
     var running by mutableStateOf(false)
     var result by mutableStateOf<String?>(null)
     var sheet by mutableIntStateOf(0)
@@ -2561,6 +2624,11 @@ internal class WaterLab {
     val down = mutableStateOf(false)
     val tick = mutableIntStateOf(0)
     fun stop() {
+        touring = false
+        route = "Home"
+        observed = ""
+        menu = 0
+        sweep = false
         running = false
         sheet = 0
         picker = false
@@ -2593,7 +2661,18 @@ private fun WaterExercise(lab: WaterLab) {
         }
     }
     val bg = LocalGlassColors.current.groupedBackground
-    GlasmioBackdropHost(
+    if (lab.touring) {
+        val dark = LocalGlassColors.current.isDark
+        Box(Modifier.fillMaxSize().background(bg)) {
+            CompositionLocalProvider(LocalWaterTour provides lab, LocalWaterLab provides null) {
+                SampleNavigation(dark, {}, false, {}, 1f, {}, false, {}, false, {}, false, {}, false, {}, false, {})
+            }
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = { lab.stop() })) {
+                Text(lab.label + " · Tap to stop", color = LocalGlassColors.current.content,
+                    modifier = Modifier.align(Alignment.Center).background(bg).padding(8.dp))
+            }
+        }
+    } else GlasmioBackdropHost(
         sampledColor = bg, modifier = Modifier.fillMaxSize().background(bg),
         overlayContent = {
             val list = rememberLazyListState()
@@ -2696,11 +2775,47 @@ private fun WaterExercise(lab: WaterLab) {
             lab.switches = false
             delay(900)
         }
+        lab.touring = true
+        stage("Catalog setup")
+        delay(1300)
+        suspend fun visit(route: String, wait: Long, expected: String = route) {
+            stage((if (wait < 400) "Rapid " else "Tour ") + route)
+            lab.route = route
+            delay(wait)
+            if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
+        }
+        for (entry in catalog) {
+            visit(entry.route, if (entry.route == "Lists") 2800 else 1100)
+            when (entry.route) {
+                "Menus" -> for (kind in 1..4) {
+                    stage(listOf("Menu", "Cascade", "Popover", "Alert")[kind-1])
+                    lab.menu = kind
+                    delay(750)
+                    lab.menu = 0
+                    delay(550)
+                }
+                "Controls" -> {
+                    stage("Slider sweeps")
+                    lab.sweep = true
+                    delay(5400)
+                    lab.sweep = false
+                }
+            }
+            visit("Back", 550, "Home")
+        }
+        checkpoint("catalog")
+        for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) visit(tab, 600)
+        repeat(3) {
+            for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
+                visit(page, 320)
+                visit("Back", 270, "Home")
+            }
+        }
         checkpoint("finish")
         val acceleration = view.isHardwareAccelerated
         val shader = isRuntimeShaderSupported()
         val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
-        lab.result = report + "\nWATER AUTOMATED RUN · two passes, scripted state changes, no synthetic touch\n" +
+        lab.result = report + "\nWATER AUTOMATED RUN · two focused passes plus catalog and rapid navigation. Scripted state changes, no synthetic touch\n" +
             "hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" + log.toString()
         lab.stop()
         FrameDiagnostics.reset()
