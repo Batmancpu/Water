@@ -2711,13 +2711,18 @@ private fun WaterExercise(lab: WaterLab) {
             }
             Box(
                 Modifier
-                    .align(if (lab.realTouch) Alignment.BottomCenter else Alignment.Center)
-                    .padding(bottom = if (lab.realTouch) 104.dp else 0.dp)
+                    .align(if (lab.realTouch) Alignment.TopEnd else Alignment.Center)
+                    .then(if (lab.realTouch) Modifier.statusBarsPadding().padding(top = 6.dp, end = 12.dp) else Modifier)
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.stopPillBounds = coords.boundsInWindow()
+                        }
+                    }
                     .background(bg.copy(alpha = 0.92f))
                     .clickable(interactionSource = null, indication = null, onClick = { lab.stop() })
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text(lab.label + " · Tap to stop", color = LocalGlassColors.current.content)
+                Text(lab.label + " · Stop", color = LocalGlassColors.current.content)
             }
         }
     } else GlasmioBackdropHost(
@@ -2757,6 +2762,11 @@ private fun WaterExercise(lab: WaterLab) {
                 Modifier
                     .statusBarsPadding()
                     .padding(12.dp)
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.stopPillBounds = coords.boundsInWindow()
+                        }
+                    }
                     .background(bg.copy(alpha = 0.92f))
                     .clickable(interactionSource = null, indication = null, onClick = { lab.stop() })
                     .padding(horizontal = 10.dp, vertical = 6.dp),
