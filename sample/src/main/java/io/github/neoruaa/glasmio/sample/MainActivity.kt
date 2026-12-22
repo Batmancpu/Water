@@ -1196,8 +1196,17 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlasmioButton(onClick = {}, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) { Text("Glass") }
-                GlasmioButton(onClick = {}, modifier = Modifier.fillMaxWidth(), emphasis = GlassEmphasis.Prominent, size = GlasmioButtonSize.Large) { Text("Glass Prominent") }
+                GlasmioButton(
+                    onClick = {},
+                    modifier = Modifier.fillMaxWidth().benchmarkTarget("Materials:GlassBtn", BenchmarkAction.HOLD, 1),
+                    size = GlasmioButtonSize.Large,
+                ) { Text("Glass") }
+                GlasmioButton(
+                    onClick = {},
+                    modifier = Modifier.fillMaxWidth().benchmarkTarget("Materials:GlassProminentBtn", BenchmarkAction.HOLD, 2),
+                    emphasis = GlassEmphasis.Prominent,
+                    size = GlasmioButtonSize.Large,
+                ) { Text("Glass Prominent") }
             }
         }
         item {
@@ -1431,7 +1440,11 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         item {
             GlasmioGroupedList {
                 GlasmioListRow("Enabled", showTopSeparator = false, trailing = {
-                    GlasmioSwitch(enabled, { enabled = it })
+                    GlasmioSwitch(
+                        enabled,
+                        { enabled = it },
+                        modifier = Modifier.benchmarkTarget("Controls:MasterEnabled", BenchmarkAction.TAP, 0),
+                    )
                 })
                 GlasmioListRow("Switch", trailing = {
                     GlasmioSwitch(
@@ -1449,10 +1462,17 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                             { step = it },
                             range = 0..10,
                             enabled = enabled,
+                            modifier = Modifier.benchmarkTarget("Controls:Stepper", BenchmarkAction.TAP, 2),
                         )
                     }
                 })
-                GlasmioTextField(text, { text = it }, placeholder = "Text Field", enabled = enabled)
+                GlasmioTextField(
+                    text,
+                    { text = it },
+                    placeholder = "Text Field",
+                    enabled = enabled,
+                    modifier = Modifier.benchmarkTarget("Controls:TextField", BenchmarkAction.TAP, 3),
+                )
             }
         }
         item {
@@ -2635,6 +2655,7 @@ internal class WaterLab {
     var sweep by mutableStateOf(false)
     var running by mutableStateOf(false)
     var realTouch by mutableStateOf(false)
+    var darkOverride by mutableStateOf<Boolean?>(null)
     var result by mutableStateOf<String?>(null)
     var sheet by mutableIntStateOf(0)
     var picker by mutableStateOf(false)
@@ -2650,6 +2671,7 @@ internal class WaterLab {
         sweep = false
         running = false
         realTouch = false
+        darkOverride = null
         sheet = 0
         picker = false
         switches = false
@@ -2871,7 +2893,26 @@ private fun WaterExercise(lab: WaterLab) {
                 }
                 checkpoint("touch_catalog")
 
-                // 4. Rapid tab & route interruption stress
+                // 4. Theme Flip Stress (in-memory only: never modifies saved user preferences)
+                stage("ThemeFlip Slow")
+                repeat(3) {
+                    lab.darkOverride = true
+                    delay(550)
+                    lab.darkOverride = false
+                    delay(550)
+                }
+                visitedTargets.add("Global:Theme:DarkLight")
+                stage("ThemeFlip Rapid")
+                repeat(10) {
+                    lab.darkOverride = true
+                    delay(90)
+                    lab.darkOverride = false
+                    delay(90)
+                }
+                lab.darkOverride = null
+                checkpoint("theme_flip")
+
+                // 5. Rapid tab & route interruption stress
                 for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) {
                     visitTouch(tab, 420)
                 }
@@ -2885,7 +2926,9 @@ private fun WaterExercise(lab: WaterLab) {
                 val acceleration = view.isHardwareAccelerated
                 val shader = isRuntimeShaderSupported()
                 val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
-                lab.result = report + "\nWATER REAL-TOUCH STRESS RUN · in-process MotionEvent dispatch (no Accessibility required)\n" +
+                val coverage = io.github.neoruaa.glasmio.sample.benchmark.BenchmarkManifest.formatCoverage(visitedTargets)
+                lab.result = report + "\n" + coverage +
+                    "\nWATER UNIFIED FULL BENCHMARK · in-process MotionEvent dispatch (no Accessibility required)\n" +
                     "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" +
                     log.toString()
             } finally {

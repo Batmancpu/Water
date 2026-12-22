@@ -36,6 +36,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
 import io.github.neoruaa.glasmio.ui.GlasmioAlertFieldGroup
 import io.github.neoruaa.glasmio.ui.GlasmioAlertTextField
 import io.github.neoruaa.glasmio.ui.GlasmioCascadingMenuItem
+import io.github.neoruaa.glasmio.sample.benchmark.BenchmarkAction
+import io.github.neoruaa.glasmio.sample.benchmark.benchmarkTarget
 import io.github.neoruaa.glasmio.ui.GlasmioEditableText
 
 @Composable
@@ -52,6 +54,7 @@ internal fun TextEditingDemo(value: MutableState<TextFieldValue>, padding: Paddi
             textStyle = IosTypography.body.copy(color = colors.content, lineHeight = 20.sp),
             singleLine = false,
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 16.dp)
+                .benchmarkTarget("TextEdit:Editor", BenchmarkAction.TAP, 1)
                 .semantics { contentDescription = "Editable text" },
         )
     }

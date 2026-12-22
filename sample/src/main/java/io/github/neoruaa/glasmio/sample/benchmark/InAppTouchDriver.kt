@@ -132,10 +132,12 @@ internal object InAppTouchDriver {
     ): Int = drag(view, centerX, startY, centerX, endY, durationMs, cancelAtEnd = false)
 
     suspend fun exerciseTarget(target: BenchmarkTarget): Int {
+        val view = target.view ?: return 0
         val b = target.boundsInWindow
         val cx = b.center.x
         val cy = b.center.y
-        val view = target.view
+        val stop = BenchmarkTargetRegistry.stopPillBounds
+        if (stop != null && stop.contains(androidx.compose.ui.geometry.Offset(cx, cy))) return 0
         return when (target.action) {
             BenchmarkAction.TAP -> {
                 tap(view, cx, cy, holdMs = 55L)
@@ -143,6 +145,10 @@ internal object InAppTouchDriver {
             }
             BenchmarkAction.HOLD -> {
                 holdAndRelease(view, cx, cy, holdMs = 450L)
+                2
+            }
+            BenchmarkAction.LONG_PRESS -> {
+                holdAndRelease(view, cx, cy, holdMs = 680L)
                 2
             }
             BenchmarkAction.DRAG_HORIZONTAL -> {
@@ -172,7 +178,7 @@ internal object InAppTouchDriver {
             onStage("Touch ${target.id}")
             events += exerciseTarget(target)
             visited.add(target.id)
-            delay(180L)
+            delay(150L)
         }
         return events
     }

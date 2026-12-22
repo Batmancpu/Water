@@ -27,7 +27,7 @@ internal data class FramePerformanceSnapshot(
 )
 
 internal object FrameDiagnostics {
-    private const val CAPACITY = 24_000
+    private const val CAPACITY = 36_000
     private const val DEFAULT_LIMIT = 2_400
 
     private val lock = Any()

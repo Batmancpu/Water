@@ -24,6 +24,8 @@ import io.github.neoruaa.glasmio.core.IosDynamicTypeSize
 import io.github.neoruaa.glasmio.core.IosTextStyle
 import io.github.neoruaa.glasmio.core.rememberGlasmioTextStyles
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioFlingBehavior
+import io.github.neoruaa.glasmio.sample.benchmark.BenchmarkAction
+import io.github.neoruaa.glasmio.sample.benchmark.benchmarkTarget
 import io.github.neoruaa.glasmio.ui.GlasmioPopUpButton
 
 @Composable
@@ -48,9 +50,11 @@ internal fun TypographyDemo(
                 items = IosDynamicTypeSize.entries,
                 onSelected = { size = it },
                 label = { it.displayName },
-                modifier = Modifier.padding(horizontal = 4.dp).semantics {
-                    contentDescription = "Dynamic Type size"
-                },
+                modifier = Modifier.padding(horizontal = 4.dp)
+                    .benchmarkTarget("Typography:SizeButton", BenchmarkAction.TAP, 1)
+                    .semantics {
+                        contentDescription = "Dynamic Type size"
+                    },
             )
         }
         items(IosTextStyle.entries, key = { it.name }) { role ->

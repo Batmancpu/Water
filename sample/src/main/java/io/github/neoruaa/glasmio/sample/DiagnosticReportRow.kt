@@ -25,22 +25,12 @@ internal fun GlasmioDiagnosticReportRow() {
     val lab = LocalWaterLab.current
     if (lab != null) {
         GlasmioListRow(
-            "Run real-touch stress benchmark",
-            subtitle = "In-app simulated touch (no Accessibility needed) · drags, reversals, holds, cascades, sheets, lists & colors",
+            "Run full benchmark",
+            subtitle = "In-app touch & state stress · Light + Dark · Slow + Rapid · every control · local report",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = {
                 lab.realTouch = true
-                lab.running = true
-            },
-        )
-        GlasmioListRow(
-            "Run scripted benchmark (Compare 110)",
-            subtitle = "Historical scripted pass · catalog, menus, sliders, sheets, switch and colors",
-            showTopSeparator = true,
-            showDisclosure = true,
-            onClick = {
-                lab.realTouch = false
                 lab.running = true
             },
         )

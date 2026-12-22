@@ -10,11 +10,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
 internal enum class BenchmarkAction {
     TAP,
     HOLD,
+    LONG_PRESS,
     DRAG_HORIZONTAL,
     DRAG_REVERSAL,
 }
@@ -22,43 +25,79 @@ internal enum class BenchmarkAction {
 internal data class BenchmarkTarget(
     val id: String,
     val boundsInWindow: Rect,
-    val view: View,
+    val viewRef: WeakReference<View>,
     val action: BenchmarkAction,
     val order: Int,
-)
+    val isDialog: Boolean = false,
+) {
+    val view: View? get() = viewRef.get()?.takeIf { it.isAttachedToWindow }
+}
 
 /**
- * In-process registry of real rendered control bounds for the real-touch benchmark.
+ * In-process registry of real rendered control bounds for the unified one-button benchmark.
+ * Uses [WeakReference] to avoid retaining detached Dialog/Popup views.
  * Zero Accessibility Services, zero root, zero external tooling.
  */
 internal object BenchmarkTargetRegistry {
     private val targets = ConcurrentHashMap<String, BenchmarkTarget>()
     @Volatile var enabled: Boolean = false
+    @Volatile var stopPillBounds: Rect? = null
 
-    fun register(id: String, bounds: Rect, view: View, action: BenchmarkAction, order: Int) {
+    fun register(
+        id: String,
+        bounds: Rect,
+        view: View,
+        action: BenchmarkAction,
+        order: Int,
+        isDialog: Boolean = false,
+    ) {
         if (!enabled || bounds.width <= 0f || bounds.height <= 0f) return
-        targets[id] = BenchmarkTarget(id, bounds, view, action, order)
+        targets[id] = BenchmarkTarget(id, bounds, WeakReference(view), action, order, isDialog)
     }
 
     fun unregister(id: String) {
         targets.remove(id)
     }
 
-    fun clear() {
-        targets.clear()
+    fun clearByPrefix(prefix: String) {
+        val iter = targets.keys.iterator()
+        while (iter.hasNext()) {
+            if (iter.next().startsWith(prefix)) iter.remove()
+        }
     }
 
-    fun snapshot(): List<BenchmarkTarget> = targets.values.sortedBy { it.order }
+    fun clear() {
+        targets.clear()
+        stopPillBounds = null
+    }
+
+    fun get(id: String): BenchmarkTarget? = targets[id]?.takeIf { it.view != null }
+
+    fun snapshot(): List<BenchmarkTarget> = targets.values
+        .filter { it.view != null }
+        .sortedBy { it.order }
+
+    suspend fun awaitTarget(id: String, timeoutMs: Long = 4_000L): BenchmarkTarget? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val found = get(id)
+            if (found != null) return found
+            delay(40L)
+        }
+        return null
+    }
 }
 
 internal fun Modifier.benchmarkTarget(
     id: String,
     action: BenchmarkAction = BenchmarkAction.TAP,
     order: Int = 0,
+    isDialog: Boolean = false,
 ): Modifier = composed {
     val view = LocalView.current
     val currentAction by rememberUpdatedState(action)
     val currentOrder by rememberUpdatedState(order)
+    val currentDialog by rememberUpdatedState(isDialog)
     DisposableEffect(id) {
         onDispose { BenchmarkTargetRegistry.unregister(id) }
     }
@@ -70,6 +109,7 @@ internal fun Modifier.benchmarkTarget(
                 view = view.rootView,
                 action = currentAction,
                 order = currentOrder,
+                isDialog = currentDialog,
             )
         }
     }
