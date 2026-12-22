@@ -130,4 +130,50 @@ internal object InAppTouchDriver {
         endY: Float,
         durationMs: Long = 260L,
     ): Int = drag(view, centerX, startY, centerX, endY, durationMs, cancelAtEnd = false)
+
+    suspend fun exerciseTarget(target: BenchmarkTarget): Int {
+        val b = target.boundsInWindow
+        val cx = b.center.x
+        val cy = b.center.y
+        val view = target.view
+        return when (target.action) {
+            BenchmarkAction.TAP -> {
+                tap(view, cx, cy, holdMs = 55L)
+                2
+            }
+            BenchmarkAction.HOLD -> {
+                holdAndRelease(view, cx, cy, holdMs = 450L)
+                2
+            }
+            BenchmarkAction.DRAG_HORIZONTAL -> {
+                val left = b.left + b.width * 0.15f
+                val right = b.right - b.width * 0.15f
+                drag(view, left, cy, right, cy, durationMs = 240L)
+            }
+            BenchmarkAction.DRAG_REVERSAL -> {
+                val left = b.left + b.width * 0.15f
+                val right = b.right - b.width * 0.15f
+                dragReversal(view, left, cy, right, cy, legDurationMs = 190L, legs = 3)
+            }
+        }
+    }
+
+    suspend fun exerciseRegisteredTargets(
+        windowHeightPx: Float,
+        visited: MutableSet<String>,
+        onStage: (String) -> Unit,
+    ): Int {
+        var events = 0
+        val snapshot = BenchmarkTargetRegistry.snapshot()
+        for (target in snapshot) {
+            if (target.id in visited) continue
+            val b = target.boundsInWindow
+            if (b.bottom <= 80f || b.top >= windowHeightPx - 120f) continue
+            onStage("Touch ${target.id}")
+            events += exerciseTarget(target)
+            visited.add(target.id)
+            delay(180L)
+        }
+        return events
+    }
 }

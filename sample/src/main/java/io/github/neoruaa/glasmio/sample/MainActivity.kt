@@ -1428,12 +1428,32 @@ private fun ControlsDemo(layout: SamplePageLayout) {
     DemoList(layout) {
         item {
             GlasmioGroupedList {
-                GlasmioListRow("Enabled", showTopSeparator = false, trailing = { GlasmioSwitch(enabled, { enabled = it }) })
-                GlasmioListRow("Switch", trailing = { GlasmioSwitch(checked, { checked = it }, enabled = enabled) })
+                GlasmioListRow("Enabled", showTopSeparator = false, trailing = {
+                    GlasmioSwitch(enabled, { enabled = it })
+                })
+                GlasmioListRow("Switch", trailing = {
+                    GlasmioSwitch(
+                        checked,
+                        { checked = it },
+                        enabled = enabled,
+                        modifier = io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.let {
+                            with(Modifier) {
+                                io.github.neoruaa.glasmio.sample.benchmark.run {
+                                    Modifier.benchmarkTarget("Controls:Switch", BenchmarkAction.DRAG_REVERSAL, 1)
+                                }
+                            }
+                        },
+                    )
+                })
                 GlasmioListRow("Stepper", trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("$step", style = IosTypography.body, color = LocalGlassColors.current.secondaryContent)
-                        GlasmioStepper(step, { step = it }, range = 0..10, enabled = enabled)
+                        GlasmioStepper(
+                            step,
+                            { step = it },
+                            range = 0..10,
+                            enabled = enabled,
+                        )
                     }
                 })
                 GlasmioTextField(text, { text = it }, placeholder = "Text Field", enabled = enabled)
@@ -2748,117 +2768,134 @@ private fun WaterExercise(lab: WaterLab) {
         stage("Idle")
         checkpoint("start")
         if (runRealTouch) {
+            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.clear()
+            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.enabled = true
+            val visitedTargets = LinkedHashSet<String>()
             val density = context.resources.displayMetrics.density
             val w = touchView.width.toFloat().coerceAtLeast(360f)
             val h = touchView.height.toFloat().coerceAtLeast(640f)
             val cx = w * 0.5f
-            delay(2000)
-            // 1. Switch real-touch holds, drags, reversals, and cancels
-            stage("Touch controls setup")
-            lab.switches = true
-            delay(900)
-            val switchX = w - 62f * density
-            val switchY = 186f * density
-            stage("Touch switch hold")
-            repeat(6) {
-                io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.holdAndRelease(touchView, switchX, switchY, 600L)
-                touchEvents += 2
-                delay(280)
-            }
-            stage("Touch switch drag+reversal")
-            repeat(4) {
-                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
-                    touchView, switchX, switchY, switchX - 52f * density, switchY, legDurationMs = 190L, legs = 3,
-                )
-                delay(220)
-            }
-            stage("Touch switch cancel")
-            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.drag(
-                touchView, switchX, switchY, switchX - 36f * density, switchY + 60f * density, durationMs = 240L, cancelAtEnd = true,
-            )
-            checkpoint("touch_switch")
-
-            // 2. Sheets real-touch open/close cycles
-            lab.switches = false
-            delay(600)
-            for (type in 1..2) {
-                val name = if (type == 1) "Fixed" else "Action"
+            try {
+                delay(2000)
+                // 1. Switch real-touch holds, drags, reversals, and cancels
+                stage("Touch controls setup")
+                lab.switches = true
+                delay(900)
+                val switchX = w - 62f * density
+                val switchY = 186f * density
+                stage("Touch switch hold")
+                repeat(6) {
+                    io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.holdAndRelease(touchView, switchX, switchY, 600L)
+                    touchEvents += 2
+                    delay(280)
+                }
+                stage("Touch switch drag+reversal")
                 repeat(4) {
-                    stage("Touch $name open")
-                    lab.sheet = type
-                    delay(850)
-                    stage("Touch $name close")
-                    lab.sheet = 0
-                    delay(750)
+                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                        touchView, switchX, switchY, switchX - 52f * density, switchY, legDurationMs = 190L, legs = 3,
+                    )
+                    delay(220)
                 }
-                checkpoint("touch_$name")
-            }
-
-            // 3. Full catalog & cascading menu stress with real vertical scroll flings
-            lab.touring = true
-            stage("Touch catalog setup")
-            delay(1100)
-            suspend fun visitTouch(route: String, wait: Long, expected: String = route) {
-                stage("Touch $route")
-                lab.route = route
-                delay(wait)
-                if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
-            }
-            for (entry in catalog) {
-                visitTouch(entry.route, 850)
-                // Real vertical scroll fling down and back up on every catalog page
-                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
-                    touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L,
+                stage("Touch switch cancel")
+                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.drag(
+                    touchView, switchX, switchY, switchX - 36f * density, switchY + 60f * density, durationMs = 240L, cancelAtEnd = true,
                 )
-                delay(220)
-                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
-                    touchView, cx, h * 0.30f, h * 0.76f, durationMs = 260L,
-                )
-                delay(180)
-                when (entry.route) {
-                    "Menus" -> for (kind in 1..4) {
-                        val menuName = listOf("Menu", "Cascade", "Popover", "Alert")[kind - 1]
-                        stage("Touch $menuName")
-                        lab.menu = kind
-                        delay(700)
-                        // Re-touch safely inside mid-screen to exercise drag/hover without killing test
-                        io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
-                            touchView, cx, h * 0.48f, cx, h * 0.56f, legDurationMs = 150L, legs = 2,
-                        )
-                        touchEvents += 4
-                        delay(200)
-                        lab.menu = 0
-                        delay(450)
-                    }
-                    "Controls" -> {
-                        stage("Touch Slider drag")
-                        touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
-                            touchView, w * 0.22f, h * 0.42f, w * 0.78f, h * 0.42f, legDurationMs = 240L, legs = 3,
-                        )
-                        delay(240)
-                    }
-                }
-                visitTouch("Back", 450, "Home")
-            }
-            checkpoint("touch_catalog")
+                checkpoint("touch_switch")
 
-            // 4. Rapid tab & route interruption stress
-            for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) {
-                visitTouch(tab, 420)
-            }
-            repeat(3) {
-                for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
-                    visitTouch(page, 260)
-                    visitTouch("Back", 220, "Home")
+                // 2. Sheets real-touch open/close cycles
+                lab.switches = false
+                delay(600)
+                for (type in 1..2) {
+                    val name = if (type == 1) "Fixed" else "Action"
+                    repeat(4) {
+                        stage("Touch $name open")
+                        lab.sheet = type
+                        delay(850)
+                        stage("Touch $name close")
+                        lab.sheet = 0
+                        delay(750)
+                    }
+                    checkpoint("touch_$name")
                 }
+
+                // 3. Full catalog & cascading menu stress with real vertical scroll flings + registered targets
+                lab.touring = true
+                stage("Touch catalog setup")
+                delay(1100)
+                suspend fun visitTouch(route: String, wait: Long, expected: String = route) {
+                    stage("Touch $route")
+                    lab.route = route
+                    delay(wait)
+                    if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
+                }
+                for (entry in catalog) {
+                    visitTouch(entry.route, 850)
+                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.exerciseRegisteredTargets(
+                        windowHeightPx = h,
+                        visited = visitedTargets,
+                        onStage = ::stage,
+                    )
+                    // Real vertical scroll fling down and back up on every catalog page
+                    stage("Touch ${entry.route} scroll")
+                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
+                        touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L,
+                    )
+                    delay(220)
+                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.exerciseRegisteredTargets(
+                        windowHeightPx = h,
+                        visited = visitedTargets,
+                        onStage = ::stage,
+                    )
+                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
+                        touchView, cx, h * 0.30f, h * 0.76f, durationMs = 260L,
+                    )
+                    delay(180)
+                    when (entry.route) {
+                        "Menus" -> for (kind in 1..4) {
+                            val menuName = listOf("Menu", "Cascade", "Popover", "Alert")[kind - 1]
+                            stage("Touch $menuName")
+                            lab.menu = kind
+                            delay(700)
+                            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                                touchView, cx, h * 0.48f, cx, h * 0.56f, legDurationMs = 150L, legs = 2,
+                            )
+                            delay(200)
+                            lab.menu = 0
+                            delay(450)
+                        }
+                        "Controls" -> {
+                            stage("Touch Slider drag")
+                            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                                touchView, w * 0.22f, h * 0.42f, w * 0.78f, h * 0.42f, legDurationMs = 240L, legs = 3,
+                            )
+                            delay(240)
+                        }
+                    }
+                    visitTouch("Back", 450, "Home")
+                }
+                checkpoint("touch_catalog")
+
+                // 4. Rapid tab & route interruption stress
+                for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) {
+                    visitTouch(tab, 420)
+                }
+                repeat(3) {
+                    for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
+                        visitTouch(page, 260)
+                        visitTouch("Back", 220, "Home")
+                    }
+                }
+                checkpoint("finish")
+                val acceleration = view.isHardwareAccelerated
+                val shader = isRuntimeShaderSupported()
+                val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
+                lab.result = report + "\nWATER REAL-TOUCH STRESS RUN · in-process MotionEvent dispatch (no Accessibility required)\n" +
+                    "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" +
+                    log.toString()
+            } finally {
+                io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.enabled = false
+                io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.clear()
             }
-            checkpoint("finish")
-            val acceleration = view.isHardwareAccelerated
-            val shader = isRuntimeShaderSupported()
-            val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
-            lab.result = report + "\nWATER REAL-TOUCH STRESS RUN · in-process MotionEvent dispatch (no Accessibility required)\n" +
-                "touch_events_dispatched=$touchEvents hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" +
-                log.toString()
         } else {
             delay(3500)
             for (round in 1..2) {
