@@ -1,5 +1,7 @@
 package io.github.neoruaa.glasmio.sample
 
+import io.github.neoruaa.glasmio.sample.benchmark.BenchmarkAction
+import io.github.neoruaa.glasmio.sample.benchmark.benchmarkTarget
 import android.os.Build
 import android.os.Bundle
 import android.graphics.Typeface
@@ -1436,13 +1438,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         checked,
                         { checked = it },
                         enabled = enabled,
-                        modifier = io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.let {
-                            with(Modifier) {
-                                io.github.neoruaa.glasmio.sample.benchmark.run {
-                                    Modifier.benchmarkTarget("Controls:Switch", BenchmarkAction.DRAG_REVERSAL, 1)
-                                }
-                            }
-                        },
+                        modifier = Modifier.benchmarkTarget("Controls:Switch", BenchmarkAction.DRAG_REVERSAL, 1),
                     )
                 })
                 GlasmioListRow("Stepper", trailing = {
