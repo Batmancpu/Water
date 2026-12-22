@@ -273,16 +273,18 @@ class MainActivity : ComponentActivity() {
                             LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                         ) {
                             Box(Modifier.fillMaxSize()) {
-                                SampleNavigation(
-                                    dark, { updatePreferences(preferences.copy(dark = it)) },
-                                    reduceTransparency, { updatePreferences(preferences.copy(reduceTransparency = it)) },
-                                    glassDiffusion, { updatePreferences(preferences.copy(glassDiffusion = it), synchronous = false) },
-                                    rtl, { updatePreferences(preferences.copy(rtl = it)) },
-                                    preferences.hdrEffects, { updatePreferences(preferences.copy(hdrEffects = it)) },
-                                    preferences.fpsCounter, { updatePreferences(preferences.copy(fpsCounter = it)) },
-                                    preferences.separateNavigationItem, { updatePreferences(preferences.copy(separateNavigationItem = it)) },
-                                    preferences.alwaysExpandNavigationBar, { updatePreferences(preferences.copy(alwaysExpandNavigationBar = it)) },
-                                )
+                                if (!lab.running) {
+                                    SampleNavigation(
+                                        dark, { updatePreferences(preferences.copy(dark = it)) },
+                                        reduceTransparency, { updatePreferences(preferences.copy(reduceTransparency = it)) },
+                                        glassDiffusion, { updatePreferences(preferences.copy(glassDiffusion = it), synchronous = false) },
+                                        rtl, { updatePreferences(preferences.copy(rtl = it)) },
+                                        preferences.hdrEffects, { updatePreferences(preferences.copy(hdrEffects = it)) },
+                                        preferences.fpsCounter, { updatePreferences(preferences.copy(fpsCounter = it)) },
+                                        preferences.separateNavigationItem, { updatePreferences(preferences.copy(separateNavigationItem = it)) },
+                                        preferences.alwaysExpandNavigationBar, { updatePreferences(preferences.copy(alwaysExpandNavigationBar = it)) },
+                                    )
+                                }
                                 if (monitoring) DemoFpsCounter(
                                     Modifier.align(Alignment.TopEnd).statusBarsPadding()
                                         .windowInsetsPadding(WindowInsets.captionBar.only(WindowInsetsSides.Top))
@@ -2616,6 +2618,7 @@ internal class WaterLab {
     var menu by mutableIntStateOf(0)
     var sweep by mutableStateOf(false)
     var running by mutableStateOf(false)
+    var realTouch by mutableStateOf(false)
     var result by mutableStateOf<String?>(null)
     var sheet by mutableIntStateOf(0)
     var picker by mutableStateOf(false)
@@ -2630,6 +2633,7 @@ internal class WaterLab {
         menu = 0
         sweep = false
         running = false
+        realTouch = false
         sheet = 0
         picker = false
         switches = false
@@ -2667,9 +2671,15 @@ private fun WaterExercise(lab: WaterLab) {
             CompositionLocalProvider(LocalWaterTour provides lab, LocalWaterLab provides null) {
                 SampleNavigation(dark, {}, false, {}, 1f, {}, false, {}, false, {}, false, {}, false, {}, false, {})
             }
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = { lab.stop() })) {
-                Text(lab.label + " · Tap to stop", color = LocalGlassColors.current.content,
-                    modifier = Modifier.align(Alignment.Center).background(bg).padding(8.dp))
+            Box(
+                Modifier
+                    .align(if (lab.realTouch) Alignment.BottomCenter else Alignment.Center)
+                    .padding(bottom = if (lab.realTouch) 104.dp else 0.dp)
+                    .background(bg.copy(alpha = 0.92f))
+                    .clickable(interactionSource = null, indication = null, onClick = { lab.stop() })
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(lab.label + " · Tap to stop", color = LocalGlassColors.current.content)
             }
         }
     } else GlasmioBackdropHost(
@@ -2686,28 +2696,34 @@ private fun WaterExercise(lab: WaterLab) {
                 Column(Modifier.fillMaxSize().padding(top = 160.dp, start = 18.dp, end = 18.dp)) {
                     GlasmioGroupedList {
                         GlasmioListRow("Switch", showTopSeparator = false, trailing = {
-                            CompositionLocalProvider(LocalSwitchExercise provides lab.down) {
+                            CompositionLocalProvider(LocalSwitchExercise provides if (lab.realTouch) null else lab.down) {
                                 GlasmioSwitch(checked, { checked = it })
                             }
                         })
                     }
                 }
-                LaunchedEffect(lab.down.value) {
-                    if (lab.down.value) {
-                        delay(440)
-                        checked = !checked
+                if (!lab.realTouch) {
+                    LaunchedEffect(lab.down.value) {
+                        if (lab.down.value) {
+                            delay(440)
+                            checked = !checked
+                        }
                     }
                 }
-                CompositionLocalProvider(LocalPickerExercise provides lab.tick) {
+                CompositionLocalProvider(LocalPickerExercise provides if (lab.realTouch) null else lab.tick) {
                     GlasmioColorPicker(lab.picker, color, { color = it }, { lab.stop() }, "Colors",
                         eyedropperSource = if (LocalGlassColors.current.isDark) assets.darkWallpaper else assets.lightWallpaper)
                 }
             }
-            Box(Modifier.fillMaxSize().clickable(
-                interactionSource = null, indication = null, onClick = { lab.stop() },
-            )) {
-                Text("Water benchmark · " + lab.label + "\nTap here to stop", color = LocalGlassColors.current.content,
-                    modifier = Modifier.statusBarsPadding().padding(16.dp))
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(12.dp)
+                    .background(bg.copy(alpha = 0.92f))
+                    .clickable(interactionSource = null, indication = null, onClick = { lab.stop() })
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text("Water · " + lab.label + " · Stop", color = LocalGlassColors.current.content)
             }
         },
     )
@@ -2725,98 +2741,215 @@ private fun WaterExercise(lab: WaterLab) {
             FrameDiagnostics.stage = name
             lab.label = name
         }
+        val runRealTouch = lab.realTouch
+        val touchView = view.rootView
+        var touchEvents = 0
         FrameDiagnostics.reset(true)
         stage("Idle")
         checkpoint("start")
-        delay(3500)
-        for (round in 1..2) {
+        if (runRealTouch) {
+            val density = context.resources.displayMetrics.density
+            val w = touchView.width.toFloat().coerceAtLeast(360f)
+            val h = touchView.height.toFloat().coerceAtLeast(640f)
+            val cx = w * 0.5f
+            delay(2000)
+            // 1. Switch real-touch holds, drags, reversals, and cancels
+            stage("Touch controls setup")
+            lab.switches = true
+            delay(900)
+            val switchX = w - 62f * density
+            val switchY = 186f * density
+            stage("Touch switch hold")
+            repeat(6) {
+                io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.holdAndRelease(touchView, switchX, switchY, 600L)
+                touchEvents += 2
+                delay(280)
+            }
+            stage("Touch switch drag+reversal")
+            repeat(4) {
+                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                    touchView, switchX, switchY, switchX - 52f * density, switchY, legDurationMs = 190L, legs = 3,
+                )
+                delay(220)
+            }
+            stage("Touch switch cancel")
+            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.drag(
+                touchView, switchX, switchY, switchX - 36f * density, switchY + 60f * density, durationMs = 240L, cancelAtEnd = true,
+            )
+            checkpoint("touch_switch")
+
+            // 2. Sheets real-touch open/close cycles
+            lab.switches = false
+            delay(600)
             for (type in 1..2) {
                 val name = if (type == 1) "Fixed" else "Action"
-                repeat(6) {
-                    stage("R$round $name open")
+                repeat(4) {
+                    stage("Touch $name open")
                     lab.sheet = type
-                    delay(1050)
-                    stage("R$round $name close")
+                    delay(850)
+                    stage("Touch $name close")
                     lab.sheet = 0
-                    delay(950)
-                }
-                checkpoint("R$round $name")
-            }
-            stage("R$round controls setup")
-            lab.switches = true
-            delay(1000)
-            stage("R$round switch hold")
-            repeat(8) {
-                lab.down.value = true
-                delay(670)
-                lab.down.value = false
-                delay(730)
-            }
-            checkpoint("R$round switch")
-            repeat(3) {
-                stage("R$round picker open")
-                lab.tick.intValue = 0
-                lab.picker = true
-                delay(1000)
-                for (mode in 0..2) {
-                    stage("R$round " + listOf("grid", "spectrum", "channels")[mode])
-                    val start = withFrameNanos { it }
-                    do {
-                        val elapsed = withFrameNanos { it } - start
-                        lab.tick.intValue = mode * 1000 + (elapsed / 16_666_667L).toInt().coerceIn(0, 999)
-                    } while (elapsed < 1_100_000_000L)
-                }
-                stage("R$round picker close")
-                lab.picker = false
-                delay(1050)
-            }
-            checkpoint("R$round picker")
-            stage("Between rounds")
-            lab.switches = false
-            delay(900)
-        }
-        lab.touring = true
-        stage("Catalog setup")
-        delay(1300)
-        suspend fun visit(route: String, wait: Long, expected: String = route) {
-            stage((if (wait < 400) "Rapid " else "Tour ") + route)
-            lab.route = route
-            delay(wait)
-            if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
-        }
-        for (entry in catalog) {
-            visit(entry.route, if (entry.route == "Lists") 2800 else 1100)
-            when (entry.route) {
-                "Menus" -> for (kind in 1..4) {
-                    stage(listOf("Menu", "Cascade", "Popover", "Alert")[kind-1])
-                    lab.menu = kind
                     delay(750)
-                    lab.menu = 0
-                    delay(550)
                 }
-                "Controls" -> {
-                    stage("Slider sweeps")
-                    lab.sweep = true
-                    delay(5400)
-                    lab.sweep = false
+                checkpoint("touch_$name")
+            }
+
+            // 3. Full catalog & cascading menu stress with real vertical scroll flings
+            lab.touring = true
+            stage("Touch catalog setup")
+            delay(1100)
+            suspend fun visitTouch(route: String, wait: Long, expected: String = route) {
+                stage("Touch $route")
+                lab.route = route
+                delay(wait)
+                if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
+            }
+            for (entry in catalog) {
+                visitTouch(entry.route, 850)
+                // Real vertical scroll fling down and back up on every catalog page
+                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
+                    touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L,
+                )
+                delay(220)
+                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
+                    touchView, cx, h * 0.30f, h * 0.76f, durationMs = 260L,
+                )
+                delay(180)
+                when (entry.route) {
+                    "Menus" -> for (kind in 1..4) {
+                        val menuName = listOf("Menu", "Cascade", "Popover", "Alert")[kind - 1]
+                        stage("Touch $menuName")
+                        lab.menu = kind
+                        delay(700)
+                        // Re-touch safely inside mid-screen to exercise drag/hover without killing test
+                        io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                            touchView, cx, h * 0.48f, cx, h * 0.56f, legDurationMs = 150L, legs = 2,
+                        )
+                        touchEvents += 4
+                        delay(200)
+                        lab.menu = 0
+                        delay(450)
+                    }
+                    "Controls" -> {
+                        stage("Touch Slider drag")
+                        touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                            touchView, w * 0.22f, h * 0.42f, w * 0.78f, h * 0.42f, legDurationMs = 240L, legs = 3,
+                        )
+                        delay(240)
+                    }
+                }
+                visitTouch("Back", 450, "Home")
+            }
+            checkpoint("touch_catalog")
+
+            // 4. Rapid tab & route interruption stress
+            for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) {
+                visitTouch(tab, 420)
+            }
+            repeat(3) {
+                for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
+                    visitTouch(page, 260)
+                    visitTouch("Back", 220, "Home")
                 }
             }
-            visit("Back", 550, "Home")
-        }
-        checkpoint("catalog")
-        for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) visit(tab, 600)
-        repeat(3) {
-            for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
-                visit(page, 320)
-                visit("Back", 270, "Home")
+            checkpoint("finish")
+            val acceleration = view.isHardwareAccelerated
+            val shader = isRuntimeShaderSupported()
+            val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
+            lab.result = report + "\nWATER REAL-TOUCH STRESS RUN · in-process MotionEvent dispatch (no Accessibility required)\n" +
+                "touch_events_dispatched=$touchEvents hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" +
+                log.toString()
+        } else {
+            delay(3500)
+            for (round in 1..2) {
+                for (type in 1..2) {
+                    val name = if (type == 1) "Fixed" else "Action"
+                    repeat(6) {
+                        stage("R$round $name open")
+                        lab.sheet = type
+                        delay(1050)
+                        stage("R$round $name close")
+                        lab.sheet = 0
+                        delay(950)
+                    }
+                    checkpoint("R$round $name")
+                }
+                stage("R$round controls setup")
+                lab.switches = true
+                delay(1000)
+                stage("R$round switch hold")
+                repeat(8) {
+                    lab.down.value = true
+                    delay(670)
+                    lab.down.value = false
+                    delay(730)
+                }
+                checkpoint("R$round switch")
+                repeat(3) {
+                    stage("R$round picker open")
+                    lab.tick.intValue = 0
+                    lab.picker = true
+                    delay(1000)
+                    for (mode in 0..2) {
+                        stage("R$round " + listOf("grid", "spectrum", "channels")[mode])
+                        val start = withFrameNanos { it }
+                        do {
+                            val elapsed = withFrameNanos { it } - start
+                            lab.tick.intValue = mode * 1000 + (elapsed / 16_666_667L).toInt().coerceIn(0, 999)
+                        } while (elapsed < 1_100_000_000L)
+                    }
+                    stage("R$round picker close")
+                    lab.picker = false
+                    delay(1050)
+                }
+                checkpoint("R$round picker")
+                stage("Between rounds")
+                lab.switches = false
+                delay(900)
             }
+            lab.touring = true
+            stage("Catalog setup")
+            delay(1300)
+            suspend fun visit(route: String, wait: Long, expected: String = route) {
+                stage((if (wait < 400) "Rapid " else "Tour ") + route)
+                lab.route = route
+                delay(wait)
+                if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
+            }
+            for (entry in catalog) {
+                visit(entry.route, if (entry.route == "Lists") 2800 else 1100)
+                when (entry.route) {
+                    "Menus" -> for (kind in 1..4) {
+                        stage(listOf("Menu", "Cascade", "Popover", "Alert")[kind-1])
+                        lab.menu = kind
+                        delay(750)
+                        lab.menu = 0
+                        delay(550)
+                    }
+                    "Controls" -> {
+                        stage("Slider sweeps")
+                        lab.sweep = true
+                        delay(5400)
+                        lab.sweep = false
+                    }
+                }
+                visit("Back", 550, "Home")
+            }
+            checkpoint("catalog")
+            for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) visit(tab, 600)
+            repeat(3) {
+                for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
+                    visit(page, 320)
+                    visit("Back", 270, "Home")
+                }
+            }
+            checkpoint("finish")
+            val acceleration = view.isHardwareAccelerated
+            val shader = isRuntimeShaderSupported()
+            val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
+            lab.result = report + "\nWATER AUTOMATED RUN (Compare 110) · two focused passes plus catalog and rapid navigation. Scripted state changes, no synthetic touch\n" +
+                "hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" + log.toString()
         }
-        checkpoint("finish")
-        val acceleration = view.isHardwareAccelerated
-        val shader = isRuntimeShaderSupported()
-        val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
-        lab.result = report + "\nWATER AUTOMATED RUN · two focused passes plus catalog and rapid navigation. Scripted state changes, no synthetic touch\n" +
-            "hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" + log.toString()
         lab.stop()
         FrameDiagnostics.reset()
     }

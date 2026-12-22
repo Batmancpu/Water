@@ -582,13 +582,57 @@ private fun Eyedropper(source: ImageBitmap, label: String, onPick: (Color) -> Un
     }
 }
 
+private val IosColorGridArgb: Array<IntArray> by lazy {
+    Array(IosColorGrid.size) { row ->
+        IntArray(IosColorGrid[row].size) { col -> IosColorGrid[row][col].toArgb() }
+    }
+}
+
+private val IosColorGridLabels: Array<Array<String>> by lazy {
+    Array(IosColorGridArgb.size) { row ->
+        Array(IosColorGridArgb[row].size) { col -> "#%06X".format(IosColorGridArgb[row][col] and 0xffffff) }
+    }
+}
+
 @Composable
 private fun ColorPickerGrid(color: Color, onPick: (Color) -> Unit) {
     val latestPick = rememberUpdatedState(onPick)
     val opaqueColor = color.copy(alpha = 1f).toArgb()
-    val rowIndex = IosColorGrid.indexOfFirst { row -> row.any { it.toArgb() == opaqueColor } }
-    val columnIndex = IosColorGrid.getOrNull(rowIndex)?.indexOfFirst { it.toArgb() == opaqueColor } ?: -1
+    val selection = remember(opaqueColor) {
+        var foundRow = -1
+        var foundCol = -1
+        for (r in IosColorGridArgb.indices) {
+            val row = IosColorGridArgb[r]
+            for (c in row.indices) {
+                if (row[c] == opaqueColor) {
+                    foundRow = r
+                    foundCol = c
+                    break
+                }
+            }
+            if (foundRow >= 0) break
+        }
+        foundRow to foundCol
+    }
+    val rowIndex = selection.first
+    val columnIndex = selection.second
     val frameColor = if (LocalGlassColors.current.isDark) Color.Black else Color.White
+    val density = LocalDensity.current
+    val framePath = remember { Path() }
+    val framePaint = remember(frameColor, density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = with(density) { 2.5.dp.toPx() }
+            this.color = frameColor.toArgb()
+        }
+    }
+    val shadowPaint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = with(density) { 5.dp.toPx() }
+            this.color = 0x33000000
+        }
+    }
     Box(
         Modifier.fillMaxSize().drawWithCache {
             if (rowIndex < 0 || columnIndex < 0) {
@@ -607,35 +651,34 @@ private fun ColorPickerGrid(color: Color, onPick: (Color) -> Unit) {
                 fun radius(outerCorner: Boolean) = CornerRadius(
                     if (outerCorner) minOf(18.dp.toPx(), cellWidth, cellHeight) else 1.dp.toPx(),
                 )
-                val frame = Path().apply {
-                    addRoundRect(
-                        RoundRect(
-                            bounds,
-                            topLeft = radius(firstRow && firstColumn),
-                            topRight = radius(firstRow && lastColumn),
-                            bottomRight = radius(lastRow && lastColumn),
-                            bottomLeft = radius(lastRow && firstColumn),
-                        ),
-                    )
-                }.asAndroidPath()
-                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 2.5.dp.toPx()
-                    this.color = frameColor.toArgb()
-                    setShadowLayer(4.dp.toPx(), 0f, 0f, 0x33000000)
-                }
+                framePath.rewind()
+                framePath.addRoundRect(
+                    RoundRect(
+                        bounds,
+                        topLeft = radius(firstRow && firstColumn),
+                        topRight = radius(firstRow && lastColumn),
+                        bottomRight = radius(lastRow && lastColumn),
+                        bottomLeft = radius(lastRow && firstColumn),
+                    ),
+                )
+                val nativePath = framePath.asAndroidPath()
                 onDrawWithContent {
                     drawContent()
-                    drawIntoCanvas { it.nativeCanvas.drawPath(frame, paint) }
+                    drawIntoCanvas {
+                        it.nativeCanvas.drawPath(nativePath, shadowPaint)
+                        it.nativeCanvas.drawPath(nativePath, framePaint)
+                    }
                 }
             }
         },
     ) {
         Column(Modifier.fillMaxSize().clip(ColorPickerSwatchShape)) {
-            IosColorGrid.forEach { row ->
+            IosColorGrid.forEachIndexed { r, row ->
+                val rowArgbs = IosColorGridArgb[r]
+                val rowLabels = IosColorGridLabels[r]
                 Row(Modifier.fillMaxWidth().weight(1f)) {
-                    row.forEach { swatch ->
-                        GridCell(swatch, swatch.toArgb() == opaqueColor, latestPick)
+                    row.forEachIndexed { c, swatch ->
+                        GridCell(swatch, rowLabels[c], rowArgbs[c] == opaqueColor, latestPick)
                     }
                 }
             }
@@ -791,9 +834,8 @@ private val sharedSpectrum by lazy {
 
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.GridCell(
-    swatch: Color, chosen: Boolean, pick: androidx.compose.runtime.State<(Color) -> Unit>,
+    swatch: Color, label: String, chosen: Boolean, pick: androidx.compose.runtime.State<(Color) -> Unit>,
 ) {
-    val label = remember(swatch) { "#%06X".format(swatch.toArgb() and 0xffffff) }
     Box(Modifier.weight(1f).fillMaxSize().background(swatch)
         .semantics { contentDescription = label; selected = chosen }
         .clickable { pick.value(swatch) })

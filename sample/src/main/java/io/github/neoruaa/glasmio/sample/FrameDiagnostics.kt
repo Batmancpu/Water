@@ -1,5 +1,9 @@
 package io.github.neoruaa.glasmio.sample
 
+import android.view.FrameMetrics
+import java.util.Locale
+import kotlin.math.ceil
+
 internal data class FramePerformanceSnapshot(
     val sampleCount: Int,
     val minRefreshHz: Float?,
@@ -9,124 +13,422 @@ internal data class FramePerformanceSnapshot(
     val p99Ms: Float?,
     val deadlineMissPercent: Float?,
     val breakdown: String = "",
+    val longestLateStreak: Int = 0,
+    val maxGapMs: Float? = null,
+    val overrunP95Ms: Float? = null,
+    val overrunMaxMs: Float? = null,
+    val windowAttachCount: Int = 0,
+    val windowDetachCount: Int = 0,
+    val activeWindowCount: Int = 0,
+    val droppedReports: Int = 0,
+    val invalidSamples: Int = 0,
+    val overwrittenSamples: Int = 0,
+    val firstDrawCount: Int = 0,
 )
 
 internal object FrameDiagnostics {
     private const val CAPACITY = 24_000
-    @Volatile var stage: String? = null
-    private var limit = 2400
+    private const val DEFAULT_LIMIT = 2_400
+
+    private val lock = Any()
+    private var limit = DEFAULT_LIMIT
     private var discarded = 0
     private var dropped = 0
     private var invalid = 0
-    private val phases = linkedMapOf(
-        "raw" to android.view.FrameMetrics.TOTAL_DURATION,
-        "deadline" to android.view.FrameMetrics.DEADLINE,
-        "queue" to android.view.FrameMetrics.UNKNOWN_DELAY_DURATION,
-        "input" to android.view.FrameMetrics.INPUT_HANDLING_DURATION,
-        "anim" to android.view.FrameMetrics.ANIMATION_DURATION,
-        "sync" to android.view.FrameMetrics.SYNC_DURATION,
-        "commands" to android.view.FrameMetrics.COMMAND_ISSUE_DURATION,
-        "swap" to android.view.FrameMetrics.SWAP_BUFFERS_DURATION,
-    )
-    private val values = phases.mapValues { LongArray(CAPACITY) }
-    private val worst = LongArray(CAPACITY)
-    private val firstDraws = mutableMapOf<String, Pair<Int,Long>>()
-
-    fun observe(metrics: android.view.FrameMetrics, period: Long, lost: Int, dialog: Boolean) = synchronized(lock) {
-        val name = (stage ?: page) + if (dialog) "/sheet" else "/activity"
-        dropped += lost
-        val total = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
-        val deadline = metrics.getMetric(android.view.FrameMetrics.DEADLINE)
-        if (metrics.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1L) {
-            val prior = firstDraws[name]
-            firstDraws[name] = ((prior?.first ?: 0) + 1) to maxOf(prior?.second ?: 0L, total)
-            return@synchronized
-        }
-        if (total <= 0 || deadline <= 0) {
-            invalid++
-            return@synchronized
-        }
-        val index = (first + count) % limit
-        for ((key, id) in phases) values.getValue(key)[index] = metrics.getMetric(id)
-        worst[index] = total - deadline
-        record(period + maxOf(0L, total - deadline), period,
-            metrics.getMetric(android.view.FrameMetrics.GPU_DURATION),
-            metrics.getMetric(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION),
-            metrics.getMetric(android.view.FrameMetrics.DRAW_DURATION))
-        pages[index] = name
-    }
-    private val lock = Any()
-    private val durationsNanos = LongArray(CAPACITY)
-    private val periodsNanos = LongArray(CAPACITY)
-    @Volatile var page = "Other"
-    private val pages = Array(CAPACITY) { "Other" }
-    private val gpu = LongArray(CAPACITY)
-    private val layout = LongArray(CAPACITY)
-    private val draw = LongArray(CAPACITY)
     private var first = 0
     private var count = 0
+
+    // Window attachment tracking to catch leaked dialogs/sheets.
+    private var windowAttachCount = 0
+    private var windowDetachCount = 0
+    private var activeWindowCount = 0
+
+    // Stage tracking using integer IDs to avoid per-frame String allocations.
+    private val stageNames = ArrayList<String>(64)
+    private val stageIds = HashMap<String, Int>(64)
+    @Volatile private var currentStageId: Int = 0
+    @Volatile private var currentStageName: String? = null
+
+    var stage: String?
+        get() = currentStageName
+        set(value) {
+            currentStageName = value
+            val resolved = value ?: page
+            synchronized(lock) {
+                currentStageId = getOrCreateStageIdLocked(resolved)
+            }
+        }
+
+    private var currentPageName: String = "Other"
+    var page: String
+        get() = currentPageName
+        set(value) {
+            currentPageName = value
+            if (currentStageName == null) {
+                synchronized(lock) {
+                    currentStageId = getOrCreateStageIdLocked(value)
+                }
+            }
+        }
+
+    // Direct primitive ring arrays (zero HashMap lookups or String concatenations in hot path).
+    private val durationsNanos = LongArray(CAPACITY)
+    private val periodsNanos = LongArray(CAPACITY)
+    private val rawNanos = LongArray(CAPACITY)
+    private val deadlineNanos = LongArray(CAPACITY)
+    private val queueNanos = LongArray(CAPACITY)
+    private val inputNanos = LongArray(CAPACITY)
+    private val animNanos = LongArray(CAPACITY)
+    private val syncNanos = LongArray(CAPACITY)
+    private val commandsNanos = LongArray(CAPACITY)
+    private val swapNanos = LongArray(CAPACITY)
+    private val gpuNanos = LongArray(CAPACITY)
+    private val layoutNanos = LongArray(CAPACITY)
+    private val drawNanos = LongArray(CAPACITY)
+    private val overrunNanos = LongArray(CAPACITY)
+    private val intendedVsyncNanos = LongArray(CAPACITY)
+    private val stageIdPerSample = IntArray(CAPACITY)
+    private val isDialogPerSample = BooleanArray(CAPACITY)
+
+    // Key: (stageId shl 1) or (if (dialog) 1 else 0)
+    private val firstDrawCounts = HashMap<Int, Int>()
+    private val firstDrawMaxNs = HashMap<Int, Long>()
+
+    init {
+        stageNames.add("Other")
+        stageIds["Other"] = 0
+    }
+
+    private fun getOrCreateStageIdLocked(name: String): Int {
+        stageIds[name]?.let { return it }
+        val id = stageNames.size
+        stageNames.add(name)
+        stageIds[name] = id
+        return id
+    }
+
+    fun onWindowAttached() = synchronized(lock) {
+        windowAttachCount++
+        activeWindowCount++
+    }
+
+    fun onWindowDetached() = synchronized(lock) {
+        windowDetachCount++
+        activeWindowCount = (activeWindowCount - 1).coerceAtLeast(0)
+    }
+
+    fun observe(metrics: FrameMetrics, period: Long, lost: Int, dialog: Boolean) {
+        // Read all primitive FrameMetrics fields immediately before acquiring lock.
+        val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+        val deadline = metrics.getMetric(FrameMetrics.DEADLINE)
+        val isFirstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L
+        val intendedVsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+        val queue = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
+        val input = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)
+        val anim = metrics.getMetric(FrameMetrics.ANIMATION_DURATION)
+        val sync = metrics.getMetric(FrameMetrics.SYNC_DURATION)
+        val commands = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION)
+        val swap = metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)
+        val gpu = metrics.getMetric(FrameMetrics.GPU_DURATION)
+        val layout = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+        val draw = metrics.getMetric(FrameMetrics.DRAW_DURATION)
+
+        synchronized(lock) {
+            val sid = currentStageId
+            val key = (sid shl 1) or if (dialog) 1 else 0
+            dropped += lost
+            if (isFirstDraw) {
+                firstDrawCounts[key] = (firstDrawCounts[key] ?: 0) + 1
+                val prevMax = firstDrawMaxNs[key] ?: 0L
+                if (total > prevMax) firstDrawMaxNs[key] = total
+                return
+            }
+            if (total <= 0L || deadline <= 0L || period <= 0L) {
+                invalid++
+                return
+            }
+            val index = (first + count) % limit
+            val overrun = total - deadline
+            durationsNanos[index] = period + if (overrun > 0L) overrun else 0L
+            periodsNanos[index] = period
+            rawNanos[index] = total
+            deadlineNanos[index] = deadline
+            queueNanos[index] = queue
+            inputNanos[index] = input
+            animNanos[index] = anim
+            syncNanos[index] = sync
+            commandsNanos[index] = commands
+            swapNanos[index] = swap
+            gpuNanos[index] = gpu
+            layoutNanos[index] = layout
+            drawNanos[index] = draw
+            overrunNanos[index] = overrun
+            intendedVsyncNanos[index] = intendedVsync
+            stageIdPerSample[index] = sid
+            isDialogPerSample[index] = dialog
+            if (count < limit) count++ else { discarded++; first = (first + 1) % limit }
+        }
+    }
 
     fun record(durationNanos: Long, periodNanos: Long, gpuNs: Long = -1, layoutNs: Long = -1, drawNs: Long = -1) = synchronized(lock) {
         if (durationNanos <= 0L || periodNanos <= 0L) return@synchronized
         val index = (first + count) % limit
-        pages[index] = page
-        gpu[index] = gpuNs
-        layout[index] = layoutNs
-        draw[index] = drawNs
+        stageIdPerSample[index] = currentStageId
+        isDialogPerSample[index] = false
+        rawNanos[index] = durationNanos
+        deadlineNanos[index] = periodNanos
+        queueNanos[index] = -1L
+        inputNanos[index] = -1L
+        animNanos[index] = -1L
+        syncNanos[index] = -1L
+        commandsNanos[index] = -1L
+        swapNanos[index] = -1L
+        gpuNanos[index] = gpuNs
+        layoutNanos[index] = layoutNs
+        drawNanos[index] = drawNs
+        overrunNanos[index] = durationNanos - periodNanos
+        intendedVsyncNanos[index] = -1L
         durationsNanos[index] = durationNanos
         periodsNanos[index] = periodNanos
         if (count < limit) count++ else { discarded++; first = (first + 1) % limit }
     }
 
     fun reset(benchmark: Boolean = false) = synchronized(lock) {
-        limit = if (benchmark) CAPACITY else 2400
-        firstDraws.clear()
+        limit = if (benchmark) CAPACITY else DEFAULT_LIMIT
+        firstDrawCounts.clear()
+        firstDrawMaxNs.clear()
+        stageNames.clear()
+        stageIds.clear()
+        stageNames.add("Other")
+        stageIds["Other"] = 0
+        currentStageName = null
+        currentPageName = "Other"
+        currentStageId = 0
         discarded = 0
         dropped = 0
         invalid = 0
         first = 0
         count = 0
+        windowAttachCount = 0
+        windowDetachCount = 0
     }
 
     fun snapshot(): FramePerformanceSnapshot = synchronized(lock) {
-        if (count == 0) return@synchronized FramePerformanceSnapshot(0, null, null, null, null, null, null)
+        if (count == 0) {
+            return@synchronized FramePerformanceSnapshot(
+                sampleCount = 0,
+                minRefreshHz = null,
+                maxRefreshHz = null,
+                p50Ms = null,
+                p95Ms = null,
+                p99Ms = null,
+                deadlineMissPercent = null,
+                windowAttachCount = windowAttachCount,
+                windowDetachCount = windowDetachCount,
+                activeWindowCount = activeWindowCount,
+                droppedReports = dropped,
+                invalidSamples = invalid,
+                overwrittenSamples = discarded,
+                firstDrawCount = firstDrawCounts.values.sum(),
+            )
+        }
         val samples = LongArray(count) { durationsNanos[(first + it) % limit] }
         val periods = LongArray(count) { periodsNanos[(first + it) % limit] }
-        val misses = samples.indices.count { samples[it] > periods[it] }
-        val details = (0 until count).groupBy { pages[(first + it) % limit] }
-            .map { (name, indices) ->
-                fun p95(values: LongArray, rank: Int = 95): String {
-                    val times = indices.map { values[(first + it) % limit] }.filter { it >= 0 }.sorted()
-                    if (times.isEmpty()) return "unavailable"
-                    return "%.2f".format(java.util.Locale.ROOT, times[(times.size * rank - 1) / 100] / 1e6)
+        val overruns = LongArray(count) { overrunNanos[(first + it) % limit].coerceAtLeast(0L) }
+        var misses = 0
+        var currentStreak = 0
+        var longestStreak = 0
+        var maxGapNs = 0L
+        var prevActVsync = -1L
+        var prevSheetVsync = -1L
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            val isLate = samples[i] > periods[i]
+            if (isLate) {
+                misses++
+                currentStreak++
+                if (currentStreak > longestStreak) longestStreak = currentStreak
+            } else {
+                currentStreak = 0
+            }
+            val vsync = intendedVsyncNanos[k]
+            if (vsync > 0L) {
+                if (isDialogPerSample[k]) {
+                    if (prevSheetVsync > 0L) {
+                        val gap = vsync - prevSheetVsync
+                        // Ignore idle holds > 250ms when measuring active motion gap.
+                        if (gap in 1L..250_000_000L && gap > maxGapNs) maxGapNs = gap
+                    }
+                    prevSheetVsync = vsync
+                } else {
+                    if (prevActVsync > 0L) {
+                        val gap = vsync - prevActVsync
+                        if (gap in 1L..250_000_000L && gap > maxGapNs) maxGapNs = gap
+                    }
+                    prevActVsync = vsync
                 }
-                val late = indices.count { samples[it] > periods[it] }
-                val slow = indices.maxBy { worst[(first + it) % limit] }
-                val k = (first + slow) % limit
-                fun ms(ns: Long) = if (ns < 0) "NA" else "%.2f".format(java.util.Locale.ROOT, ns / 1e6)
-                val all = values + mapOf("gpu" to gpu, "layout" to layout, "draw" to draw)
-                val severe = indices.count { samples[it] - periods[it] >= periods[it] }
-                "$name late=$late/${indices.size} overrun_ge_period=$severe adjusted_p50/95/99_ms=${p95(durationsNanos,50)}/${p95(durationsNanos)}/${p95(durationsNanos,99)}\n" +
-                    "p95_ms " + all.entries.joinToString(" ") { "${it.key}=${p95(it.value)}" } +
-                    "\nworst_by_overrun_ms " + all.entries.joinToString(" ") { "${it.key}=${ms(it.value[k])}" }
-            }.joinToString("\n")
-        samples.sort()
-        val rates = periods.map { (1_000_000_000.0 / it).toFloat() }
-        fun percentile(fraction: Double): Float {
-            val index = (kotlin.math.ceil(fraction * samples.size).toInt() - 1).coerceIn(0, samples.lastIndex)
-            return samples[index] / 1_000_000f
+            }
         }
+
+        val groups = LinkedHashMap<Int, MutableList<Int>>()
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            val key = (stageIdPerSample[k] shl 1) or if (isDialogPerSample[k]) 1 else 0
+            groups.getOrPut(key) { ArrayList() }.add(i)
+        }
+
+        fun formatKey(key: Int): String {
+            val sid = key ushr 1
+            val name = stageNames.getOrElse(sid) { "Other" }
+            return name + if ((key and 1) == 1) "/sheet" else "/activity"
+        }
+
+        fun pct(arr: LongArray, indices: List<Int>, rank: Int): String {
+            val vals = ArrayList<Long>(indices.size)
+            for (idx in indices) {
+                val v = arr[(first + idx) % limit]
+                if (v >= 0L) vals.add(v)
+            }
+            if (vals.isEmpty()) return "unavailable"
+            vals.sort()
+            return "%.2f".format(Locale.ROOT, vals[(vals.size * rank - 1) / 100] / 1e6)
+        }
+
+        fun ms(ns: Long) = if (ns < 0L) "NA" else "%.2f".format(Locale.ROOT, ns / 1e6)
+
+        val phaseArrays = arrayOf(
+            "raw" to rawNanos,
+            "deadline" to deadlineNanos,
+            "queue" to queueNanos,
+            "input" to inputNanos,
+            "anim" to animNanos,
+            "sync" to syncNanos,
+            "commands" to commandsNanos,
+            "swap" to swapNanos,
+            "gpu" to gpuNanos,
+            "layout" to layoutNanos,
+            "draw" to drawNanos,
+        )
+
+        val details = StringBuilder()
+        // Sort worst offenders by total positive overrun descending for immediate triage.
+        val sortedGroups = groups.entries.sortedByDescending { (_, indices) ->
+            var sum = 0L
+            for (idx in indices) {
+                val ov = overrunNanos[(first + idx) % limit]
+                if (ov > 0L) sum += ov
+            }
+            sum
+        }
+        for ((key, indices) in sortedGroups) {
+            val name = formatKey(key)
+            var late = 0
+            var severe = 0
+            var streak = 0
+            var groupMaxStreak = 0
+            var slowIdx = indices[0]
+            var slowOverrun = Long.MIN_VALUE
+            var totalPositiveOverrun = 0L
+            for (idx in indices) {
+                val k = (first + idx) % limit
+                if (samples[idx] > periods[idx]) {
+                    late++
+                    streak++
+                    if (streak > groupMaxStreak) groupMaxStreak = streak
+                } else {
+                    streak = 0
+                }
+                if (samples[idx] - periods[idx] >= periods[idx]) severe++
+                val ov = overrunNanos[k]
+                if (ov > 0L) totalPositiveOverrun += ov
+                if (ov > slowOverrun) {
+                    slowOverrun = ov
+                    slowIdx = idx
+                }
+            }
+            val kWorst = (first + slowIdx) % limit
+            val lowSampleFlag = when {
+                indices.size < 20 -> " [exploratory<20]"
+                indices.size < 100 -> " [p99<100]"
+                else -> ""
+            }
+            details.append(name)
+                .append(" late=").append(late).append('/').append(indices.size)
+                .append(" overrun_ge_period=").append(severe)
+                .append(" max_streak=").append(groupMaxStreak)
+                .append(" sum_overrun_ms=").append("%.1f".format(Locale.ROOT, totalPositiveOverrun / 1e6))
+                .append(" adjusted_p50/95/99_ms=")
+                .append(pct(durationsNanos, indices, 50)).append('/')
+                .append(pct(durationsNanos, indices, 95)).append('/')
+                .append(pct(durationsNanos, indices, 99))
+                .append(lowSampleFlag)
+                .append('\n')
+            details.append("p95_ms ")
+            for ((label, arr) in phaseArrays) {
+                details.append(label).append('=').append(pct(arr, indices, 95)).append(' ')
+            }
+            details.append('\n')
+            details.append("worst_by_overrun_ms ")
+            for ((label, arr) in phaseArrays) {
+                details.append(label).append('=').append(ms(arr[kWorst])).append(' ')
+            }
+            details.append('\n')
+        }
+
+        val firstDrawSummary = StringBuilder()
+        var totalFirstDraws = 0
+        for ((key, c) in firstDrawCounts) {
+            totalFirstDraws += c
+            val maxNs = firstDrawMaxNs[key] ?: 0L
+            firstDrawSummary.append(formatKey(key))
+                .append(" first_draws=").append(c)
+                .append(" max_raw_ms=").append("%.2f".format(Locale.ROOT, maxNs / 1e6))
+                .append('\n')
+        }
+
+        samples.sort()
+        overruns.sort()
+        val minRate = periods.minOf { 1_000_000_000.0 / it }.toFloat()
+        val maxRate = periods.maxOf { 1_000_000_000.0 / it }.toFloat()
+        fun percentile(sorted: LongArray, fraction: Double): Float {
+            val index = (ceil(fraction * sorted.size).toInt() - 1).coerceIn(0, sorted.lastIndex)
+            return sorted[index] / 1_000_000f
+        }
+
+        val breakdown = buildString {
+            append("overwritten=").append(discarded)
+                .append(" lost_callbacks=").append(dropped)
+                .append(" invalid=").append(invalid)
+                .append(" longest_late_streak=").append(longestStreak)
+                .append(" max_active_gap_ms=").append(if (maxGapNs > 0L) "%.2f".format(Locale.ROOT, maxGapNs / 1e6) else "unavailable")
+                .append(" window_attach=").append(windowAttachCount)
+                .append(" window_detach=").append(windowDetachCount)
+                .append(" active_windows=").append(activeWindowCount)
+                .append('\n')
+            append(firstDrawSummary)
+            append(details)
+        }.trimEnd()
+
         FramePerformanceSnapshot(
-            sampleCount = count, breakdown = "overwritten=$discarded lost_callbacks=$dropped invalid=$invalid\n" +
-                firstDraws.entries.joinToString("\n") { (name, data) ->
-                    "$name first_draws=${data.first} max_raw_ms=${data.second / 1e6}"
-                } + "\n" + details,
-            minRefreshHz = rates.minOrNull(),
-            maxRefreshHz = rates.maxOrNull(),
-            p50Ms = percentile(0.50),
-            p95Ms = percentile(0.95),
-            p99Ms = percentile(0.99),
+            sampleCount = count,
+            minRefreshHz = minRate,
+            maxRefreshHz = maxRate,
+            p50Ms = percentile(samples, 0.50),
+            p95Ms = percentile(samples, 0.95),
+            p99Ms = percentile(samples, 0.99),
             deadlineMissPercent = misses * 100f / count,
+            breakdown = breakdown,
+            longestLateStreak = longestStreak,
+            maxGapMs = if (maxGapNs > 0L) maxGapNs / 1_000_000f else null,
+            overrunP95Ms = percentile(overruns, 0.95),
+            overrunMaxMs = overruns.last() / 1_000_000f,
+            windowAttachCount = windowAttachCount,
+            windowDetachCount = windowDetachCount,
+            activeWindowCount = activeWindowCount,
+            droppedReports = dropped,
+            invalidSamples = invalid,
+            overwrittenSamples = discarded,
+            firstDrawCount = totalFirstDraws,
         )
     }
 }

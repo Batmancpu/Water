@@ -314,7 +314,7 @@ fun GlasmioCascadingMenu(
     val itemHeights by remember(items, itemHeight) {
         derivedStateOf { items.map { menuItemHeight(itemHeight, it.title, it.subtitle) } }
     }
-    val titleCounts = items.groupingBy { it.title }.eachCount()
+    val titleCounts = remember(items) { items.groupingBy { it.title }.eachCount() }
     val submenuTriggers = items.map { item ->
         if (item.children.isEmpty()) null else key(item.title, item.takeIf { titleCounts[item.title] != 1 }) {
             remember { movableContentOf<CascadingRow> { row -> CascadingMenuRow(row) } }
@@ -347,7 +347,7 @@ fun GlasmioCascadingMenu(
     val movedIndex = selectedIndex.takeIf { visibleSource?.isEmpty == false && popupScreenOrigin?.isFinite == true }
     if (visibleSource?.isEmpty == true) LaunchedEffect(Unit) { childExpanded = false }
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val columns = menuItemColumns(items)
+    val columns = remember(items) { menuItemColumns(items) }
     val extraCheckWidth = if (columns.checks && columns.icons) MenuItemCheckWidth + MenuItemCheckSpacing else 0.dp
     val menuWidth = if (headerActions.isEmpty()) {
         val longestRowWidth = items.maxOfOrNull {
@@ -772,7 +772,7 @@ private fun rememberMenuLabelWeight(title: String, style: TextStyle): MenuVariab
 
 @Composable
 private fun menuLabelStyle(style: TextStyle, variation: MenuVariableWeight?, progress: Float): MenuLabelStyle {
-    val family = remember(variation, progress) { if (progress == 0f) null else variation?.familyAt(progress) }
+    val family = variation?.familyAt(progress)
     return if (family != null) {
         // The loaded face carries the exact weight, independently of Compose's font matching.
         MenuLabelStyle(style.copy(fontFamily = family))
@@ -783,31 +783,57 @@ private fun menuLabelStyle(style: TextStyle, variation: MenuVariableWeight?, pro
     }
 }
 
+private const val MenuWeightQuantizationStep = 10
+
 private class MenuVariableWeight(
     private val expandedFamily: FontFamily,
     private val typefaceAt: (Float) -> Typeface?,
 ) {
-    fun familyAt(progress: Float): FontFamily? = if (progress == 1f) expandedFamily else {
-        typefaceAt(submenuWeight(progress))?.let { FontFamily(it) }
+    private val cache = HashMap<Int, FontFamily?>(24)
+
+    fun familyAt(progress: Float): FontFamily? {
+        if (progress <= 0f) return null
+        if (progress >= 1f) return expandedFamily
+        val rawWeight = submenuWeight(progress)
+        val quantized = ((rawWeight / MenuWeightQuantizationStep).roundToInt() * MenuWeightQuantizationStep)
+            .coerceIn(FontWeight.Normal.weight, SubmenuExpandedLabelWeight.roundToInt())
+        if (quantized <= FontWeight.Normal.weight) return null
+        if (quantized >= SubmenuExpandedLabelWeight.roundToInt()) return expandedFamily
+        return cache.getOrPut(quantized) {
+            typefaceAt(quantized.toFloat())?.let { FontFamily(it) }
+        }
     }
 }
 
 private fun Typeface.menuWeightVariation(title: String, declaredAxes: List<FontVariationAxis>): MenuVariableWeight? {
     if (title.isBlank()) return null
-    val glyphs = shapeMenuTitle(title)
+    val shapePaint = Paint(Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+        typeface = this@menuWeightVariation
+        textSize = 64f
+    }
+    val glyphs = shapeMenuTitle(title, shapePaint)
     if (glyphs.glyphCount() == 0) return null
 
     val appliedAxes = glyphs.getFont(0).axes.orEmpty().asList()
     val axes = (declaredAxes + appliedAxes).associateBy { it.tag }.values.filter { it.tag != "wght" }
+    val baseAxesPrefix = if (axes.isEmpty()) "" else axes.joinToString(",") + ","
+    val variationPaint = Paint()
     val start = FontWeight.Normal.weight.toFloat()
     val end = SubmenuExpandedLabelWeight
-    val typefaceAt: (Float) -> Typeface? = { weight -> withMenuAxes(axes + FontVariationAxis("wght", weight)) }
-    val initial = typefaceAt(start)?.shapeMenuTitle(title) ?: return null
+    val typefaceAt: (Float) -> Typeface? = { weight ->
+        variationPaint.typeface = this@menuWeightVariation
+        val settings = "${baseAxesPrefix}'wght' $weight"
+        if (variationPaint.setFontVariationSettings(settings)) variationPaint.typeface else null
+    }
+    val initialTypeface = typefaceAt(start) ?: return null
+    val initial = initialTypeface.shapeMenuTitle(title, shapePaint)
     // A variation can reset an unreported optical or width axis even when it requests 400.
     if (!glyphs.matchesLayout(initial)) return null
     val midpoint = lerp(start, end, 0.5f)
     val expanded = typefaceAt(end) ?: return null
-    if (!expanded.shapesAtWeight(title, axes, end) || typefaceAt(midpoint)?.shapesAtWeight(title, axes, midpoint) != true) {
+    if (!expanded.shapesAtWeight(title, axes, end, shapePaint) ||
+        typefaceAt(midpoint)?.shapesAtWeight(title, axes, midpoint, shapePaint) != true
+    ) {
         return null
     }
     return MenuVariableWeight(FontFamily(expanded), typefaceAt)
@@ -822,13 +848,13 @@ private fun PositionedGlyphs.matchesLayout(other: PositionedGlyphs): Boolean {
     }
 }
 
-private fun Typeface.withMenuAxes(axes: List<FontVariationAxis>): Typeface? {
-    val paint = Paint().apply { typeface = this@withMenuAxes }
-    return if (paint.setFontVariationSettings(axes.joinToString(","))) paint.typeface else null
-}
-
-private fun Typeface.shapesAtWeight(title: String, axes: List<FontVariationAxis>, weight: Float): Boolean {
-    val glyphs = shapeMenuTitle(title)
+private fun Typeface.shapesAtWeight(
+    title: String,
+    axes: List<FontVariationAxis>,
+    weight: Float,
+    shapePaint: Paint,
+): Boolean {
+    val glyphs = shapeMenuTitle(title, shapePaint)
     if (glyphs.glyphCount() == 0) return false
     val actual = glyphs.getFont(0).axes.orEmpty().associate { it.tag to it.styleValue }
     return abs((actual["wght"] ?: return false) - weight) < 0.01f && axes.all { axis ->
@@ -836,11 +862,8 @@ private fun Typeface.shapesAtWeight(title: String, axes: List<FontVariationAxis>
     }
 }
 
-private fun Typeface.shapeMenuTitle(title: String): PositionedGlyphs {
-    val paint = Paint(Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
-        typeface = this@shapeMenuTitle
-        textSize = 64f
-    }
+private fun Typeface.shapeMenuTitle(title: String, paint: Paint): PositionedGlyphs {
+    paint.typeface = this
     return TextRunShaper.shapeTextRun(title, 0, title.length, 0, title.length, 0f, 0f, false, paint)
 }
 

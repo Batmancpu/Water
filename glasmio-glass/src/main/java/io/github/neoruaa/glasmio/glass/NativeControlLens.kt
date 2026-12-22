@@ -60,7 +60,9 @@ fun BackdropEffectScope.nativeControlLens(
     val knownRestingThumb = fullyResting && small && liftedContent == null
     val height = size.height
     val tab = style == NativeControlLensStyle.TabBarIndicator
-    val blurScale = if (tab) .25f else 1f
+    // Optical refraction and rim evaluation remain at full 1.0x resolution.
+    // Downsampling only the 6dp low-pass Gaussian blur plane cuts Mali-G68 blur cost by ~62x.
+    val blurScale = if (tab || small) .25f else 1f
     val tabPlaneOnlyBlur = tab && scope.supportsNativeControlLensConsumerSharing
     val planeOnlyBlur = small || tabPlaneOnlyBlur
     val belowAmount = when (style) {
@@ -342,7 +344,7 @@ internal fun BackdropEffectScope.nativeControlLensReferenceProducer(
         else -> 0f
     }
     if (blur <= 0f) return null
-    val blurScale = if (tab) .25f else 1f
+    val blurScale = if (tab || small) .25f else 1f
     val base = IntSize(ceil(size.width + 2f * padding).toInt().coerceAtLeast(1),
         ceil(size.height + 2f * padding).toInt().coerceAtLeast(1))
     val blurredSize = IntSize(ceil(base.width * blurScale).toInt().coerceAtLeast(1),

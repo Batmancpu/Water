@@ -1,0 +1,133 @@
+package io.github.neoruaa.glasmio.sample.benchmark
+
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
+
+/**
+ * Dispatches real in-process touchscreen [MotionEvent]s directly to an owning [View]
+ * (typically the Activity or Dialog decorView) without Accessibility Services, root, or ADB.
+ */
+internal object InAppTouchDriver {
+    private fun obtainEvent(
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        x: Float,
+        y: Float,
+    ): MotionEvent = MotionEvent.obtain(downTime, eventTime, action, x, y, 0).apply {
+        source = InputDevice.SOURCE_TOUCHSCREEN
+    }
+
+    private fun dispatch(view: View, downTime: Long, eventTime: Long, action: Int, x: Float, y: Float): Boolean {
+        val event = obtainEvent(downTime, eventTime, action, x, y)
+        return try {
+            view.dispatchTouchEvent(event)
+        } finally {
+            event.recycle()
+        }
+    }
+
+    suspend fun tap(view: View, x: Float, y: Float, holdMs: Long = 55L): Boolean {
+        val downTime = SystemClock.uptimeMillis()
+        val downHandled = dispatch(view, downTime, downTime, MotionEvent.ACTION_DOWN, x, y)
+        delay(holdMs)
+        val upTime = SystemClock.uptimeMillis()
+        val upHandled = dispatch(view, downTime, upTime, MotionEvent.ACTION_UP, x, y)
+        return downHandled || upHandled
+    }
+
+    suspend fun holdAndRelease(view: View, x: Float, y: Float, holdMs: Long = 650L): Boolean {
+        val downTime = SystemClock.uptimeMillis()
+        val downHandled = dispatch(view, downTime, downTime, MotionEvent.ACTION_DOWN, x, y)
+        val endNanos = withFrameNanos { it } + holdMs * 1_000_000L
+        while (withFrameNanos { it } < endNanos) {
+            // Keep UI frame clock advancing smoothly during press hold.
+        }
+        val upTime = SystemClock.uptimeMillis()
+        val upHandled = dispatch(view, downTime, upTime, MotionEvent.ACTION_UP, x, y)
+        return downHandled || upHandled
+    }
+
+    /**
+     * Frame-paced drag using [withFrameNanos] so every rendered frame gets at most one MOVE event.
+     */
+    suspend fun drag(
+        view: View,
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long,
+        cancelAtEnd: Boolean = false,
+    ): Int {
+        val downTime = SystemClock.uptimeMillis()
+        dispatch(view, downTime, downTime, MotionEvent.ACTION_DOWN, startX, startY)
+        val startNanos = withFrameNanos { it }
+        val durationNanos = (durationMs.coerceAtLeast(16L)) * 1_000_000L
+        var moveCount = 0
+        var lastX = startX
+        var lastY = startY
+        while (true) {
+            val now = withFrameNanos { it }
+            val progress = ((now - startNanos).toFloat() / durationNanos.toFloat()).coerceIn(0f, 1f)
+            lastX = startX + (endX - startX) * progress
+            lastY = startY + (endY - startY) * progress
+            dispatch(view, downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, lastX, lastY)
+            moveCount++
+            if (progress >= 1f) break
+        }
+        val endAction = if (cancelAtEnd) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
+        dispatch(view, downTime, SystemClock.uptimeMillis(), endAction, lastX, lastY)
+        return moveCount
+    }
+
+    /**
+     * Rapid back-and-forth reversal drag within a single gesture to stress spring interruptions.
+     */
+    suspend fun dragReversal(
+        view: View,
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        legDurationMs: Long = 220L,
+        legs: Int = 3,
+    ): Int {
+        val downTime = SystemClock.uptimeMillis()
+        dispatch(view, downTime, downTime, MotionEvent.ACTION_DOWN, x0, y0)
+        var moveCount = 0
+        var currentX = x0
+        var currentY = y0
+        val legNanos = legDurationMs.coerceAtLeast(32L) * 1_000_000L
+        for (leg in 0 until legs) {
+            val fromX = if (leg % 2 == 0) x0 else x1
+            val fromY = if (leg % 2 == 0) y0 else y1
+            val toX = if (leg % 2 == 0) x1 else x0
+            val toY = if (leg % 2 == 0) y1 else y0
+            val legStart = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val progress = ((now - legStart).toFloat() / legNanos.toFloat()).coerceIn(0f, 1f)
+                currentX = fromX + (toX - fromX) * progress
+                currentY = fromY + (toY - fromY) * progress
+                dispatch(view, downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, currentX, currentY)
+                moveCount++
+                if (progress >= 1f) break
+            }
+        }
+        dispatch(view, downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, currentX, currentY)
+        return moveCount
+    }
+
+    suspend fun scrollVertical(
+        view: View,
+        centerX: Float,
+        startY: Float,
+        endY: Float,
+        durationMs: Long = 260L,
+    ): Int = drag(view, centerX, startY, centerX, endY, durationMs, cancelAtEnd = false)
+}

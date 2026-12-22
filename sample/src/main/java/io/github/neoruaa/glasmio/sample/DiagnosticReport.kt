@@ -4,11 +4,13 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import android.os.Process
 import android.view.WindowManager
 import java.util.Locale
 
@@ -41,15 +43,22 @@ internal data class DiagnosticSnapshot(
     val charging: Boolean?,
     val requestedPermissions: List<String>,
     val framePerformance: FramePerformanceSnapshot,
+    val buildType: String = "unknown",
+    val supportedRefreshHz: String = "unavailable",
+    val processCpuMs: Long? = null,
+    val gcCount: String = "unavailable",
+    val gcTimeMs: String = "unavailable",
+    val nativeHeapSizeMb: Long? = null,
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER / GLASMIO LOCAL DIAGNOSTIC REPORT v2")
+    appendLine("WATER / GLASMIO LOCAL DIAGNOSTIC REPORT v3")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     appendLine("APP")
     appendLine("package=${snapshot.packageName}")
     appendLine("version=${snapshot.versionName} (${snapshot.versionCode})")
+    appendLine("build_type=${snapshot.buildType}")
     appendLine("android=${snapshot.androidRelease} (API ${snapshot.apiLevel})")
     appendLine("abi=${snapshot.abis}")
     appendLine()
@@ -59,34 +68,39 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("density_dpi=${snapshot.densityDpi}; density=${"%.2f".format(Locale.ROOT, snapshot.density)}")
     appendLine("font_scale=${"%.2f".format(Locale.ROOT, snapshot.fontScale)}")
     appendLine("display_refresh_hz=${snapshot.refreshRateHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "unavailable"}")
+    appendLine("display_supported_refresh_hz=${snapshot.supportedRefreshHz}")
     appendLine()
     appendLine("RENDERING")
     appendLine("AGSL_platform_eligible=${snapshot.runtimeShaderPlatformEligible} (driver execution path requires device validation)")
     appendLine("GPU_renderer=not queried by this report")
     appendLine()
-    appendLine("WINDOW FRAME PACING (combined samples, not display FPS)")
+    appendLine("WINDOW FRAME PACING (combined samples, not display FPS; groups sorted by total positive overrun)")
     val frames = snapshot.framePerformance
     if (frames.sampleCount == 0) {
         appendLine("frame_metrics=unavailable; enable FPS Counter and repeat the checklist first")
     } else {
-        appendLine("sample_count=${frames.sampleCount} (bounded recent sample)")
+        appendLine("sample_count=${frames.sampleCount} (bounded recent sample; first_draws=${frames.firstDrawCount})")
         appendLine("refresh_hz_range=${frames.minRefreshHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "unavailable"}-${frames.maxRefreshHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "unavailable"}")
         appendLine("active_frame_p50_ms=${frames.p50Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
         appendLine("active_frame_p95_ms=${frames.p95Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
         appendLine("active_frame_p99_ms=${frames.p99Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("overrun_p95_ms=${frames.overrunP95Ms?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}; overrun_max_ms=${frames.overrunMaxMs?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
         appendLine("frame_deadline_miss_percent=${frames.deadlineMissPercent?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("longest_late_streak=${frames.longestLateStreak}; max_active_gap_ms=${frames.maxGapMs?.let { "%.2f".format(Locale.ROOT, it) } ?: "unavailable"}")
+        appendLine("windows attach=${frames.windowAttachCount} detach=${frames.windowDetachCount} active=${frames.activeWindowCount}")
     }
     if (frames.breakdown.isNotEmpty()) appendLine(frames.breakdown)
-    appendLine("Page at callback time (transitions may overlap). Phase percentiles are independent.")
+    appendLine("Phase percentiles are independent (do not sum). Worst row fields belong to one frame.")
     appendLine("source=Activity and sheet Window metrics during opt-in monitoring. First draws separate. OS delay includes scheduling.")
     appendLine("These values include pipeline-budget normalization; they are not GPU-only timings.")
     appendLine()
-    appendLine("MEMORY AND THERMAL")
+    appendLine("MEMORY, CPU, AND THERMAL")
     appendLine("memory_class_mb=${snapshot.memoryClassMb}; large_memory_class_mb=${snapshot.largeMemoryClassMb}")
     appendLine("system_available_mb=${snapshot.systemAvailableMb}; system_low_memory=${snapshot.systemLowMemory}")
     appendLine("process_pss_kb=${snapshot.processPssKb}")
     appendLine("java_heap_used_mb=${snapshot.javaHeapUsedMb}; java_heap_max_mb=${snapshot.javaHeapMaxMb}")
-    appendLine("native_heap_used_mb=${snapshot.nativeHeapUsedMb}")
+    appendLine("native_heap_used_mb=${snapshot.nativeHeapUsedMb}; native_heap_size_mb=${snapshot.nativeHeapSizeMb?.toString() ?: "unavailable"}")
+    appendLine("process_cpu_ms=${snapshot.processCpuMs?.toString() ?: "unavailable"}; gc_count=${snapshot.gcCount}; gc_time_ms=${snapshot.gcTimeMs}")
     appendLine("thermal_status=${snapshot.thermalStatus}")
     appendLine()
     appendLine("POWER")
@@ -111,6 +125,12 @@ internal fun collectDiagnosticReport(context: Context): String {
     val metrics = context.resources.displayMetrics
     val bounds = windowManager.currentWindowMetrics.bounds
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+    val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val supportedRates = context.display?.supportedModes
+        ?.map { "%.1f".format(Locale.ROOT, it.refreshRate) }
+        ?.distinct()
+        ?.joinToString(",")
+        ?: "unavailable"
     val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
     val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
@@ -158,6 +178,12 @@ internal fun collectDiagnosticReport(context: Context): String {
         charging = if (status >= 0) status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL else null,
         requestedPermissions = packageInfo.requestedPermissions?.toList().orEmpty(),
         framePerformance = FrameDiagnostics.snapshot(),
+        buildType = if (isDebuggable) "debug" else "release",
+        supportedRefreshHz = supportedRates,
+        processCpuMs = Process.getElapsedCpuTime(),
+        gcCount = Debug.getRuntimeStat("art.gc.gc-count") ?: "unavailable",
+        gcTimeMs = Debug.getRuntimeStat("art.gc.gc-time") ?: "unavailable",
+        nativeHeapSizeMb = Debug.getNativeHeapSize() / (1024 * 1024),
     )
     return formatDiagnosticReport(snapshot)
 }

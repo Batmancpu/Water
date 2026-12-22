@@ -23,13 +23,28 @@ internal fun GlasmioDiagnosticReportRow() {
     val context = LocalContext.current
     var report by remember { mutableStateOf<String?>(null) }
     val lab = LocalWaterLab.current
-    if (lab != null) GlasmioListRow(
-        "Run performance benchmark",
-        subtitle = "About 3 minutes · catalog, menus, sliders, sheets, switch and colors · local report opens when finished",
-        showTopSeparator = true,
-        showDisclosure = true,
-        onClick = { lab.running = true },
-    )
+    if (lab != null) {
+        GlasmioListRow(
+            "Run real-touch stress benchmark",
+            subtitle = "In-app simulated touch (no Accessibility needed) · drags, reversals, holds, cascades, sheets, lists & colors",
+            showTopSeparator = true,
+            showDisclosure = true,
+            onClick = {
+                lab.realTouch = true
+                lab.running = true
+            },
+        )
+        GlasmioListRow(
+            "Run scripted benchmark (Compare 110)",
+            subtitle = "Historical scripted pass · catalog, menus, sliders, sheets, switch and colors",
+            showTopSeparator = true,
+            showDisclosure = true,
+            onClick = {
+                lab.realTouch = false
+                lab.running = true
+            },
+        )
+    }
     GlasmioListRow(
         "Create diagnostic report",
         subtitle = "Local device and rendering baseline; nothing uploads automatically",

@@ -117,12 +117,14 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier, sheet: Window? = null
                 }
             }
             window.addOnFrameMetricsAvailableListener(listener, callbackHandler)
+            FrameDiagnostics.onWindowAttached()
             if (!silent) callbackHandler.postDelayed(update, 1_000L)
             stopMonitoring = {
                 active.set(false)
                 callbackHandler.removeCallbacks(update)
                 mainHandler.removeCallbacksAndMessages(null)
                 window.removeOnFrameMetricsAvailableListener(listener)
+                FrameDiagnostics.onWindowDetached()
                 callbackThread.quitSafely()
             }
         }

@@ -218,6 +218,7 @@ internal data class MenuSurfaceReveal(
     fun contentClip(menuShape: Shape): Shape = object : Shape {
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
             val menu = menuShape.createOutline(size, layoutDirection, density)
+            if (progress >= 1f && headingOffset == 0.dp) return@with menu
             val inset = contentInset.roundToPx().toFloat()
             val heading = Rect(
                 Offset(inset, inset + headingOffset.roundToPx()),
@@ -225,6 +226,24 @@ internal data class MenuSurfaceReveal(
             )
             val visibleHeading = heading.intersect(Rect(Offset.Zero, size))
             if (visibleHeading.isEmpty) return@with menu
+
+            // Fast path: if the heading stays well inside the menu bounds and away from rounded
+            // corners, return the menu outline directly without allocating 3 Paths or running Path.combine.
+            val corner = cornerRadius.toPx()
+            val safeInner = Rect(
+                left = corner * 0.35f,
+                top = corner * 0.35f,
+                right = size.width - corner * 0.35f,
+                bottom = size.height - corner * 0.35f,
+            )
+            if (safeInner.width > 0f && safeInner.height > 0f &&
+                visibleHeading.left >= safeInner.left &&
+                visibleHeading.top >= safeInner.top &&
+                visibleHeading.right <= safeInner.right &&
+                visibleHeading.bottom <= safeInner.bottom
+            ) {
+                return@with menu
+            }
 
             // The heading already draws its own press shape. Keep the popup corners
             // from masking it while still clipping the reveal to its measured viewport.
