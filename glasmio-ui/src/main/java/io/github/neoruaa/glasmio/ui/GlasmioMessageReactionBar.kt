@@ -108,20 +108,23 @@ internal fun GlasmioMessageReactionBar(
     val channels = MessageContextMotion.Channel.entries
     var elapsed by remember { mutableLongStateOf(0L) }
     var entering by remember { mutableStateOf(true) }
-    var initial by remember { mutableStateOf(FloatArray(channels.size)) }
-    fun values(): FloatArray = FloatArray(channels.size) { index ->
-        val p = MessageContextMotion.value(channels[index], elapsed, entering)
-        if (entering) initial[index] + (1f - initial[index]) * p else initial[index] * p
+    val initial = remember { FloatArray(channels.size) }
+    val progress = remember { FloatArray(channels.size) }
+    fun fillValues(target: FloatArray) {
+        for (index in channels.indices) {
+            val p = MessageContextMotion.value(channels[index], elapsed, entering)
+            target[index] = if (entering) initial[index] + (1f - initial[index]) * p else initial[index] * p
+        }
     }
     LaunchedEffect(expanded) {
-        initial = values()
+        fillValues(initial)
         entering = expanded
         elapsed = 0L
         val start = withFrameNanos { it }
         val duration = if (expanded) MessageContextMotion.EnterDurationMillis else MessageContextMotion.ExitRetentionMillis
         while (elapsed < duration * 1_000_000) elapsed = withFrameNanos { it } - start
     }
-    val progress = values()
+    fillValues(progress)
     val scale = density.fontScale.coerceIn(.88f, 1.3f)
     val pillHeight = MessageContextMotion.PickerHeight * scale
     val totalHeight = pillHeight + MessageContextMotion.TailExtent
@@ -316,8 +319,33 @@ private data class ReactionBalloonShape(val geometry: ReactionGeometry, val brid
  */
 private class ReactionBridgeBuilder {
     private var samples = FloatArray(0)
+    private var hasVertex = BooleanArray(0)
+    private var vx = FloatArray(0)
+    private var vy = FloatArray(0)
+    private var deg = IntArray(0)
+    private var n0 = IntArray(0)
+    private var n1 = IntArray(0)
+    private var visited = BooleanArray(0)
+    private var usedKeys = IntArray(0)
+    private val indices = IntArray(4)
+    private val keys = IntArray(4)
+    private val crossings = IntArray(4)
+    private val patchPath = Path()
     private val first = FloatArray(3)
     private val second = FloatArray(3)
+
+    private fun ensureKeyCapacity(maxKeys: Int) {
+        if (hasVertex.size >= maxKeys) return
+        val cap = maxOf(maxKeys, hasVertex.size * 3 / 2, 256)
+        hasVertex = BooleanArray(cap)
+        vx = FloatArray(cap)
+        vy = FloatArray(cap)
+        deg = IntArray(cap)
+        n0 = IntArray(cap)
+        n1 = IntArray(cap)
+        visited = BooleanArray(cap)
+        usedKeys = IntArray(cap)
+    }
 
     private fun field(rect: Rect, x: Float, y: Float, result: FloatArray) {
         val r = min(rect.width, rect.height) * .5f
@@ -367,76 +395,99 @@ private class ReactionBridgeBuilder {
         val dx = b.center.x - cx
         val dy = b.center.y - cy
         if (sqrt(dx * dx + dy * dy) > min(a.width, a.height) * .5f + min(b.width, b.height) * .5f + k * .25f) return null
-        val step = 3.0f
-        val bounds = Rect(clip.left - step, clip.top - step, clip.right + step, clip.bottom + step)
-        val columns = ceil(bounds.width / step).toInt().coerceAtLeast(2)
-        val rows = ceil(bounds.height / step).toInt().coerceAtLeast(2)
+        // Full 0.75px precision with zero heap allocations per frame.
+        val step = .75f
+        val boundsLeft = clip.left - step
+        val boundsTop = clip.top - step
+        val boundsW = clip.width + step * 2f
+        val boundsH = clip.height + step * 2f
+        val columns = ceil(boundsW / step).toInt().coerceAtLeast(2)
+        val rows = ceil(boundsH / step).toInt().coerceAtLeast(2)
         val stride = columns + 1
         val count = stride * (rows + 1)
         if (samples.size < count) samples = FloatArray(count)
-        val sx = bounds.width / columns
-        val sy = bounds.height / rows
-        for (y in 0..rows) for (x in 0..columns) {
-            samples[y * stride + x] = distance(a, b, clip, k, bounds.left + x * sx, bounds.top + y * sy)
+        ensureKeyCapacity(count * 2)
+        val sx = boundsW / columns
+        val sy = boundsH / rows
+        for (y in 0..rows) {
+            val py = boundsTop + y * sy
+            val rowOff = y * stride
+            for (x in 0..columns) {
+                samples[rowOff + x] = distance(a, b, clip, k, boundsLeft + x * sx, py)
+            }
         }
-        val vertices = HashMap<Long, Offset>()
-        val neighbors = HashMap<Long, MutableList<Long>>()
-        fun link(firstKey: Long, secondKey: Long) {
-            neighbors.getOrPut(firstKey) { ArrayList(2) }.add(secondKey)
-            neighbors.getOrPut(secondKey) { ArrayList(2) }.add(firstKey)
+        var usedCount = 0
+        fun link(firstKey: Int, secondKey: Int) {
+            val d1 = deg[firstKey]
+            if (d1 == 0) n0[firstKey] = secondKey else if (d1 == 1) n1[firstKey] = secondKey
+            deg[firstKey] = d1 + 1
+            val d2 = deg[secondKey]
+            if (d2 == 0) n0[secondKey] = firstKey else if (d2 == 1) n1[secondKey] = firstKey
+            deg[secondKey] = d2 + 1
         }
-        val indices = IntArray(4)
-        val keys = LongArray(4)
-        val crossings = IntArray(4)
         for (y in 0 until rows) for (x in 0 until columns) {
             indices[0] = y * stride + x; indices[1] = indices[0] + 1
             indices[3] = (y + 1) * stride + x; indices[2] = indices[3] + 1
-            keys[0] = indices[0].toLong() * 2; keys[1] = indices[1].toLong() * 2 + 1
-            keys[2] = indices[3].toLong() * 2; keys[3] = keys[0] + 1
+            keys[0] = indices[0] * 2; keys[1] = indices[1] * 2 + 1
+            keys[2] = indices[3] * 2; keys[3] = keys[0] + 1
             var crossingCount = 0
             for (edge in 0..3) {
                 val start = indices[edge]
-                val end = indices[(edge + 1) % 4]
+                val end = indices[(edge + 1) and 3]
                 val d0 = samples[start]
                 val d1 = samples[end]
                 if ((d0 < 0f) == (d1 < 0f)) continue
                 crossings[crossingCount++] = edge
                 val key = keys[edge]
-                if (key !in vertices) {
+                if (!hasVertex[key]) {
+                    hasVertex[key] = true
+                    usedKeys[usedCount++] = key
                     val t = (d0 / (d0 - d1)).coerceIn(0f, 1f)
-                    val ax = bounds.left + (start % stride) * sx
-                    val ay = bounds.top + (start / stride) * sy
-                    val bx = bounds.left + (end % stride) * sx
-                    val by = bounds.top + (end / stride) * sy
-                    vertices[key] = Offset(ax + (bx - ax) * t, ay + (by - ay) * t)
+                    val ax = boundsLeft + (start % stride) * sx
+                    val ay = boundsTop + (start / stride) * sy
+                    val bx = boundsLeft + (end % stride) * sx
+                    val by = boundsTop + (end / stride) * sy
+                    vx[key] = ax + (bx - ax) * t
+                    vy[key] = ay + (by - ay) * t
                 }
             }
             if (crossingCount == 2) link(keys[crossings[0]], keys[crossings[1]])
             else if (crossingCount == 4) {
-                val centerInside = distance(a, b, clip, k, bounds.left + (x + .5f) * sx, bounds.top + (y + .5f) * sy) < 0f
+                val centerInside = distance(a, b, clip, k, boundsLeft + (x + .5f) * sx, boundsTop + (y + .5f) * sy) < 0f
                 for (corner in 0..3) if ((samples[indices[corner]] < 0f) != centerInside) {
-                    link(keys[(corner + 3) % 4], keys[corner])
+                    link(keys[(corner + 3) and 3], keys[corner])
                 }
             }
         }
-        if (vertices.isEmpty()) return null
-        val visited = HashSet<Long>()
-        return Path().apply {
-            for (start in vertices.keys) {
-                if (start in visited) continue
-                val origin = vertices.getValue(start)
-                moveTo(origin.x, origin.y)
-                var previous = -1L
-                var current = start
-                while (visited.add(current)) {
-                    val next = neighbors[current]?.firstOrNull { it != previous } ?: break
-                    if (next == start) { close(); break }
-                    val point = vertices.getValue(next)
-                    lineTo(point.x, point.y)
-                    previous = current
-                    current = next
+        if (usedCount == 0) return null
+        patchPath.rewind()
+        for (i in 0 until usedCount) {
+            val start = usedKeys[i]
+            if (visited[start]) continue
+            patchPath.moveTo(vx[start], vy[start])
+            var previous = -1
+            var current = start
+            while (!visited[current]) {
+                visited[current] = true
+                val d = deg[current]
+                val next = when {
+                    d >= 1 && n0[current] != previous -> n0[current]
+                    d >= 2 && n1[current] != previous -> n1[current]
+                    else -> -1
                 }
+                if (next < 0) break
+                if (next == start) { patchPath.close(); break }
+                patchPath.lineTo(vx[next], vy[next])
+                previous = current
+                current = next
             }
         }
+        for (i in 0 until usedCount) {
+            val key = usedKeys[i]
+            hasVertex[key] = false
+            deg[key] = 0
+            visited[key] = false
+        }
+        return patchPath
     }
 }

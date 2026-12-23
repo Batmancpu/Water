@@ -132,8 +132,10 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         val skipped = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.uploadsSkipped.get()
         val hits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolHits.get()
         val misses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolMisses.get()
+        val auxHits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxHits.get()
+        val auxMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxMisses.get()
         appendLine("field_texture_allocs=$allocs field_texture_mb=${"%.1f".format(Locale.ROOT, bytes / (1024f * 1024f))} uploads_skipped=$skipped")
-        appendLine("shader_pool_hits=$hits shader_pool_misses=$misses")
+        appendLine("shader_pool_hits=$hits shader_pool_misses=$misses aux_hits=$auxHits aux_misses=$auxMisses")
     }
     appendLine("thermal_status=${snapshot.thermalStatus}")
     appendLine()

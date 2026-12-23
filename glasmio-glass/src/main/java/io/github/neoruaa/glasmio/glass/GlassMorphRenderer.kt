@@ -1293,15 +1293,7 @@ private class MorphCaptureBand {
     var sourcePosition: Offset? = null
 }
 
-// Shared native continuous field in a fixed viewport; the outline clips its final coverage.
-const val LiquidMorphFieldShader = NativeGlassSdfFunctions + """
-uniform shader smoothedField;
-uniform float smoothedFieldEnabled;
-uniform float2 fieldCoordinateScale;
-uniform float2 fieldCoordinateOffset;
-uniform float fieldDistanceScale;
-uniform float2 fieldGradientScale;
-uniform float2 fieldExtent;
+private const val LiquidAnalyticMorphFieldShader = NativeGlassSdfFunctions + """
 // QuartzCore supercircle_sdf_sampler (24A434, 0x1c39c8dd0).
 float3 liquidAnalyticFieldGradient(float2 point, float normalMix) {
     float3 a = float3(0.0);
@@ -1332,6 +1324,17 @@ float3 liquidAnalyticFieldGradient(float2 point, float normalMix) {
 float3 liquidAnalyticFieldGradient(float2 point) {
     return liquidAnalyticFieldGradient(point, 0.5);
 }
+"""
+
+// Shared native continuous field in a fixed viewport; the outline clips its final coverage.
+const val LiquidMorphFieldShader = LiquidAnalyticMorphFieldShader + """
+uniform shader smoothedField;
+uniform float smoothedFieldEnabled;
+uniform float2 fieldCoordinateScale;
+uniform float2 fieldCoordinateOffset;
+uniform float fieldDistanceScale;
+uniform float2 fieldGradientScale;
+uniform float2 fieldExtent;
 float3 liquidFieldGradient(float2 point, float normalMix) {
     if (smoothedFieldEnabled > 0.5) {
         float2 pixel = point * fieldCoordinateScale + fieldCoordinateOffset;
@@ -1349,6 +1352,20 @@ float3 liquidFieldGradient(float2 point) {
     return liquidFieldGradient(point, 0.5);
 }
 
+"""
+
+private const val MorphShadowFieldShader = """
+uniform float2 nativeFieldOrigin;
+uniform float2 center;
+uniform float2 halfSize;
+uniform float2 cornerRadii;
+uniform float secondaryEnabled;
+uniform float2 secondaryCenter;
+uniform float2 secondaryHalfSize;
+uniform float2 secondaryRadii;
+uniform float smoothing;
+$LiquidAnalyticMorphFieldShader
+float navigationGlassShadowDistance(float2 point) { return liquidAnalyticFieldGradient(point + nativeFieldOrigin).x; }
 """
 
 internal const val MorphGlassFieldShader = """
@@ -1384,11 +1401,10 @@ float navigationGlassShadowDistance(float2 point) { return liquidAnalyticFieldGr
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun nativeMorphShadowField(shape: Shape): NativeGlassFilterField? {
     val contour = shape as? LiquidMenuContour ?: return null
-    return NativeGlassFilterField(MorphGlassFieldShader) { shader ->
+    return NativeGlassFilterField(MorphShadowFieldShader) { shader ->
         val primary = contour.incoming
         val secondary = contour.outgoing ?: primary
         shader.setFloatUniform("nativeFieldOrigin", 0f, 0f)
-        shader.setFloatUniform("shapeNormalMix", .5f)
         shader.setFloatUniform("center", primary.center.x, primary.center.y)
         shader.setFloatUniform("halfSize", primary.width * .5f, primary.height * .5f)
         shader.setFloatUniform("cornerRadii", contour.incomingRadii.x, contour.incomingRadii.y)
@@ -1397,8 +1413,6 @@ private fun nativeMorphShadowField(shape: Shape): NativeGlassFilterField? {
         shader.setFloatUniform("secondaryHalfSize", secondary.width * .5f, secondary.height * .5f)
         shader.setFloatUniform("secondaryRadii", contour.outgoingRadii.x, contour.outgoingRadii.y)
         shader.setFloatUniform("smoothing", contour.unionSmoothness)
-        // Exterior shadows need an unbounded distance field beyond the skin's sampled band.
-        bindLiquidMenuField(shader, null)
     }
 }
 

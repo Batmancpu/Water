@@ -151,9 +151,10 @@ fun GlasmioBackdropHost(
 fun GlasmioBackdropHost(
     sampledContentClipped: Boolean,
     modifier: Modifier = Modifier,
+    staticContent: Boolean = false,
     sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
-) = BackdropHost(modifier, uniformFill = false, bounded = sampledContentClipped, sampledContent, overlayContent)
+) = BackdropHost(modifier, uniformFill = false, bounded = sampledContentClipped, staticContent = staticContent, sampledContent, overlayContent)
 
 /**
  * A [GlasmioBackdropHost] whose sampled content is [sampledColor] filling the host.
@@ -167,19 +168,21 @@ fun GlasmioBackdropHost(
     sampledColor: Color,
     modifier: Modifier = Modifier,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
-) = BackdropHost(modifier, uniformFill = true, bounded = false, { Box(Modifier.fillMaxSize().background(sampledColor)) }, overlayContent)
+) = BackdropHost(modifier, uniformFill = true, bounded = false, staticContent = true, { Box(Modifier.fillMaxSize().background(sampledColor)) }, overlayContent)
 
 @Composable
 private fun BackdropHost(
     modifier: Modifier,
     uniformFill: Boolean,
     bounded: Boolean,
+    staticContent: Boolean = false,
     sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
 ) {
     val backdrop = if (bounded) rememberBoundedLayerBackdrop() else rememberLayerBackdrop()
     // The fill draws nothing else and covers the layer bounds exactly.
     backdrop.fillsBoundsUniformly = uniformFill
+    backdrop.staticContent = uniformFill || staticContent
     CompositionLocalProvider(
         LocalGlassBackdrop provides backdrop,
         LocalControlLensHostBackdrop provides backdrop,

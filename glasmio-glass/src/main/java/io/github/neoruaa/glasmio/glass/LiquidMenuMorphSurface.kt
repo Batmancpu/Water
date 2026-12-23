@@ -126,7 +126,9 @@ fun LiquidMenuMorphSurface(
         onDispose { sourceShadow.release() }
     }
     val portal = remember(shaderPrograms) {
-        if (isRuntimeShaderSupported()) shaderPrograms?.portal ?: RuntimeShader(LiquidMenuPortalShader) else null
+        if (isRuntimeShaderSupported()) shaderPrograms?.portal
+            ?: io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(LiquidMenuPortalShader)
+        else null
     }
     DisposableEffect(portal) {
         onDispose {

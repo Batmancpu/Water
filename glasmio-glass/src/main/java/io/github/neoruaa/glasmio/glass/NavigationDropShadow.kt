@@ -283,7 +283,9 @@ class NavigationDropShadowRenderer(
                     }
                     functions + "\nfloat nativeShadowDistance(float2 p) { return $distanceExpr; }\n"
                 } ?: (GlassSdfShader + "\nfloat nativeShadowDistance(float2 p) { return glassDistance(p); }\n")
-                RuntimeShader(source + NativeGlassEdgeFunctions + NativeExteriorShadowMain)
+                io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(
+                    source + NativeGlassEdgeFunctions + NativeExteriorShadowMain,
+                )
             }
             if (field == null) {
                 shader.setFloatUniform("size", size.width, size.height)

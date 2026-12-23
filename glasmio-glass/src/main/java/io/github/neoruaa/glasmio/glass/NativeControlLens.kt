@@ -398,9 +398,9 @@ private class NativeControlGaussianWeights {
     private var sigma = Float.NaN
     var radius = 0
         private set
-    var tapLimit = 1
+    var tapLimit = 16
         private set
-    var values = FloatArray(3)
+    var values = FloatArray(33)
         private set
     var total = 1f
         private set
@@ -409,7 +409,9 @@ private class NativeControlGaussianWeights {
         if (sigma == value) return
         sigma = value
         radius = ceil(value * 3f).toInt().coerceAtLeast(1)
-        tapLimit = 1
+        // Keep one canonical shader program across typical lift sigmas (radius <= 16)
+        // so shrinking blur doesn't compile 5 separate SkSL/Vulkan pipelines mid-gesture.
+        tapLimit = 16
         while (tapLimit < radius) tapLimit *= 2
         val count = tapLimit * 2 + 1
         if (values.size != count) values = FloatArray(count) else values.fill(0f)

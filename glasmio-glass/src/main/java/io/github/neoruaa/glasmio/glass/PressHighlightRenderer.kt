@@ -70,9 +70,9 @@ class PressHighlightRenderer {
         val canvas = scope.drawContext.canvas.nativeCanvas
         if (!canvas.isHardwareAccelerated) return
         val mask = if (washCapsule == null) {
-            maskShader ?: RuntimeShader(PressMaskShader).also { maskShader = it }
+            maskShader ?: io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(PressMaskShader).also { maskShader = it }
         } else {
-            capsuleMaskShader ?: RuntimeShader(NativePressGlowFunctions + PressMaskMain).also { capsuleMaskShader = it }
+            capsuleMaskShader ?: io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(NativePressGlowFunctions + PressMaskMain).also { capsuleMaskShader = it }
         }
         configureNativePressGlow(mask, progress, position, sourceBounds, scope.density,
             clampPosition, horizontalRadius, isDark, tint, clear, dissipationProgress, boundsHighlight, roundBounds,
@@ -98,7 +98,7 @@ class PressHighlightRenderer {
         roundBounds: Boolean = false,
         washCapsule: LiquidContactCapsule? = null,
     ): RenderEffect {
-        val effect = effectShader ?: RuntimeShader(NativePressGlowFunctions + PressEffectMain).also { effectShader = it }
+        val effect = effectShader ?: io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(NativePressGlowFunctions + PressEffectMain).also { effectShader = it }
         configureNativePressGlow(effect, progress, position, bounds, density,
             true, null, isDark, tint, clear, dissipationProgress, boundsHighlight, roundBounds, washCapsule)
         return RenderEffect.createRuntimeShaderEffect(effect, "content")

@@ -28,8 +28,8 @@ class NavigationGlassOutlineShape(
         val fontScale: Float,
     )
 
-    private data class FieldKey(val outline: Shape, val geometry: Geometry, val band: Float)
-    private data class RetainedField(val field: NativeGlassFilterField, val textureBytes: Int)
+    private data class FieldKey(val outline: Shape, val geometry: Geometry)
+    private data class RetainedField(val field: NativeGlassFilterField, val band: Float, val textureBytes: Int)
 
     private var geometry: Geometry? = null
     private var builtBand = 0f
@@ -49,8 +49,11 @@ class NavigationGlassOutlineShape(
         if (!size.width.isFinite() || !size.height.isFinite() || size.minDimension <= 0f) return null
         val next = Geometry(size, layoutDirection, density.density, density.fontScale)
         if (next == geometry && minimumBand <= builtBand) return field
-        val key = FieldKey(outline, next, minimumBand)
-        field = recentFields.get(key)?.field ?: run {
+        val key = FieldKey(outline, next)
+        val cached = recentFields.get(key)
+        val resolved = if (cached != null && minimumBand <= cached.band) {
+            cached
+        } else {
             val path = when (val result = createOutline(size, layoutDirection, density)) {
                 is Outline.Generic -> result.path
                 is Outline.Rectangle -> Path().apply { addRect(result.rect) }
@@ -63,11 +66,13 @@ class NavigationGlassOutlineShape(
             val result = navigationContourGlassField(grid, storage.input(grid))
             val bytes = requireNotNull(grid.bitmap).byteCount
             // Only the immutable shader input survives. The rasterizer's staging buffers do not.
-            if (bytes <= recentFields.maxSize()) recentFields.put(key, RetainedField(result, bytes))
-            result
+            RetainedField(result, minimumBand, bytes).also { entry ->
+                if (bytes <= recentFields.maxSize()) recentFields.put(key, entry)
+            }
         }
+        field = resolved.field
         geometry = next
-        builtBand = minimumBand
+        builtBand = resolved.band
         return field
     }
 

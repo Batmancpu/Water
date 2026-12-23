@@ -35,6 +35,7 @@ internal fun tapbackArtworkResource(artwork: GlasmioMessageReactionArtwork): Int
 }
 
 private val TapbackDrawableCache = java.util.concurrent.ConcurrentHashMap<GlasmioMessageReactionArtwork, Drawable>(6)
+private val SharedTapbackHandler by lazy { Handler(Looper.getMainLooper()) }
 
 /** Drawable scheduling invalidates only drawing; it does not recompose the glass surface. */
 @Composable
@@ -48,7 +49,7 @@ internal fun TapbackArtwork(artwork: GlasmioMessageReactionArtwork, modifier: Mo
         }
     }
     val invalidation = remember { mutableIntStateOf(0) }
-    val handler = remember { Handler(Looper.getMainLooper()) }
+    val handler = SharedTapbackHandler
     DisposableEffect(drawable) {
         val image = drawable
         if (image != null) {

@@ -708,6 +708,7 @@ private fun SampleNavigation(
                                     GlasmioBackdropHost(
                                         modifier = Modifier.fillMaxSize(),
                                         sampledContentClipped = true,
+                                        staticContent = true,
                                         sampledContent = { source ->
                                             // The page background replays this image, including in modal captures.
                                             SampleWallpaper(Modifier.drawWithContent {
@@ -2820,6 +2821,8 @@ private fun WaterExercise(lab: WaterLab) {
             val fieldBytes = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapBytesAllocated.get()
             val shaderHits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolHits.get()
             val shaderMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolMisses.get()
+            val auxHits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxHits.get()
+            val auxMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxMisses.get()
             val power = context.getSystemService(android.os.PowerManager::class.java)
             val cpuDelta = cpu - prevCpu
             val gcDelta = gc - prevGc
@@ -2836,7 +2839,7 @@ private fun WaterExercise(lab: WaterLab) {
                     "native_bytes=$native (${String.format(java.util.Locale.US, "%+.1f", nativeDeltaMb)}MB) " +
                     "pss_kb=${memInfo.totalPss} (d=${memInfo.dalvikPss} n=${memInfo.nativePss} g=$graphicsKb) " +
                     "field=+$fieldAllocDelta(${String.format(java.util.Locale.US, "+%.1f", fieldDeltaMb)}MB) " +
-                    "shpool=$shaderHits/$shaderMisses " +
+                    "shpool=$shaderHits/$shaderMisses shaux=$auxHits/$auxMisses " +
                     "thermal=${power?.currentThermalStatus}"
             )
             prevCpu = cpu; prevGc = gc; prevGcMs = pause; prevAllocBytes = allocBytes
@@ -2965,7 +2968,11 @@ private fun WaterExercise(lab: WaterLab) {
                                                 delay(220)
                                             }
                                         }
-                                        val closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
+                                        var closed = tapObserved("ColorPicker:Close", timeoutMs = 2_600L, waitAfterMs = 450L)
+                                        if (!closed) {
+                                            delay(250L)
+                                            closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
+                                        }
                                         if (!closed) {
                                             log.appendLine("warn colorpicker_close_not_found")
                                         }
@@ -2997,14 +3004,17 @@ private fun WaterExercise(lab: WaterLab) {
                             checkpoint("touch_controls_all")
                         }
                         "Menus" -> {
-                            // Pop-up button, Alert, and Input Alert rows
+                            // Pop-up button, Alert, and Input Alert rows (granular checkpoints isolate native/graphics spikes)
                             tapObserved("Menus:PopUpButton", timeoutMs = 1_200L, waitAfterMs = 260L)
+                            checkpoint("menus_popup")
                             if (tapObserved("Menus:AlertRow", timeoutMs = 1_200L, waitAfterMs = 360L)) {
                                 tapObserved("AlertBtn:Cancel", timeoutMs = 1_500L, waitAfterMs = 260L)
                             }
+                            checkpoint("menus_alert")
                             if (tapObserved("Menus:InputAlertRow", timeoutMs = 1_200L, waitAfterMs = 360L)) {
                                 tapObserved("AlertBtn:Cancel", timeoutMs = 1_500L, waitAfterMs = 260L)
                             }
+                            checkpoint("menus_input_alert")
                             // Cascading menu: exercise EVERY header action, top-level item, submenu, and sub-submenu
                             val cascadePaths = listOf(
                                 listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Newest First"),
@@ -3035,7 +3045,10 @@ private fun WaterExercise(lab: WaterLab) {
                                 }
                                 lab.menu = 0
                                 delay(320)
+                                if (idx == 0) checkpoint("menus_cascade_0")
+                                else if (idx == 1) checkpoint("menus_cascade_1")
                             }
+                            checkpoint("menus_cascade_all")
                             // Popover: open and exercise Dark Mode switch (toggle + restore) and Note text field
                             stage("Touch Popover subcontrols")
                             lab.menu = 3
@@ -3046,6 +3059,9 @@ private fun WaterExercise(lab: WaterLab) {
                             tapObserved("Menus:Popover:NoteField", waitAfterMs = 240L)
                             lab.menu = 0
                             delay(340)
+                            checkpoint("menus_popover")
+                            System.gc()
+                            delay(150)
                             checkpoint("touch_menus_all")
                         }
                         "Messages" -> {
@@ -3059,19 +3075,19 @@ private fun WaterExercise(lab: WaterLab) {
                                     var hit = tapObserved(targetId, timeoutMs = 1_600L, waitAfterMs = 340L)
                                     if (!hit && targetId == "MsgReaction:star") {
                                         // Scroll reaction pill horizontally so the trailing star button enters the viewport
-                                        val anchor = registry.get("MsgReaction:question") ?: registry.get("MsgReaction:love")
+                                        val anchor = registry.get("MsgReaction:question") ?: registry.get("MsgReaction:emphasize") ?: registry.get("MsgReaction:love")
                                         val anchorView = anchor?.view
                                         if (anchor != null && anchorView != null) {
                                             val rowY = anchor.boundsInWindow.center.y
                                             touchEvents += driver.drag(
                                                 anchorView,
-                                                anchor.boundsInWindow.right,
+                                                anchor.boundsInWindow.right - 8f,
                                                 rowY,
-                                                anchor.boundsInWindow.left - 180f,
+                                                anchor.boundsInWindow.left - 320f,
                                                 rowY,
-                                                durationMs = 240L,
+                                                durationMs = 280L,
                                             )
-                                            delay(260L)
+                                            delay(300L)
                                             hit = tapObserved(targetId, timeoutMs = 1_800L, waitAfterMs = 340L)
                                         }
                                     }

@@ -191,9 +191,11 @@ class NavigationInnerShadowRenderer(
             val source = field?.shaderFunctions?.let { functions ->
                 functions + if (functions.contains("navigationGlassShapeField(")) CustomShapeEdgeFieldAdapter else CustomEdgeFieldAdapter
             } ?: DefaultEdgeFieldShader
-            RuntimeShader(if (effect) NavigationMaterialShaderFunctions + source + NativeGlassBackgroundEdgeFunctions +
-                NativeCasdfHighlightMaskFunctions + NativeVibrantColorMatrixFunctions + MaterialEdgeEffectMain
-                else source + NativeGlassBackgroundEdgeFunctions + EdgeMaskMain)
+            io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.obtainAuxiliary(
+                if (effect) NavigationMaterialShaderFunctions + source + NativeGlassBackgroundEdgeFunctions +
+                    NativeCasdfHighlightMaskFunctions + NativeVibrantColorMatrixFunctions + MaterialEdgeEffectMain
+                else source + NativeGlassBackgroundEdgeFunctions + EdgeMaskMain,
+            )
         }
     }
 

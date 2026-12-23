@@ -100,7 +100,8 @@ internal class RuntimeShaderPool(
     }
 
     fun release(source: String, shader: RuntimeShader) {
-        if (plans[source]?.slots == null && source in plans) return
+        if (plans.size >= MaximumPlans && source !in plans) plans.clear()
+        if (plans.getOrPut(source) { Plan(uniformSlots(source)) }.slots == null) return
         val shaders = idle[source] ?: ArrayDeque<RuntimeShader>().also { idle[source] = it }
         if (shaders.size >= perSource || shaders.any { it === shader }) return
         while (size >= capacity) {
@@ -197,10 +198,35 @@ internal class RuntimeShaderPool(
 object SharedRuntimeShaderPool {
     @JvmField val poolHits = java.util.concurrent.atomic.AtomicLong(0L)
     @JvmField val poolMisses = java.util.concurrent.atomic.AtomicLong(0L)
+    @JvmField val auxHits = java.util.concurrent.atomic.AtomicLong(0L)
+    @JvmField val auxMisses = java.util.concurrent.atomic.AtomicLong(0L)
 
     private val pools = object : ThreadLocal<RuntimeShaderPool>() {
         override fun initialValue(): RuntimeShaderPool = RuntimeShaderPool()
     }
 
+    private val auxiliaryCaches = object : ThreadLocal<LinkedHashMap<String, android.graphics.RuntimeShader>>() {
+        override fun initialValue(): LinkedHashMap<String, android.graphics.RuntimeShader> =
+            object : LinkedHashMap<String, android.graphics.RuntimeShader>(16, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.graphics.RuntimeShader>?): Boolean =
+                    size > 64
+            }
+    }
+
     internal fun current(): RuntimeShaderPool = pools.get()!!
+
+    /**
+     * Thread-local shared cache for auxiliary shaders (drop shadows, inner shadows, portals)
+     * whose callers overwrite every uniform before snapshotting into a RenderEffect/Paint.
+     */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
+    internal fun obtainAuxiliary(source: String): android.graphics.RuntimeShader {
+        val cache = auxiliaryCaches.get()!!
+        cache[source]?.let {
+            auxHits.incrementAndGet()
+            return it
+        }
+        auxMisses.incrementAndGet()
+        return android.graphics.RuntimeShader(source).also { cache[source] = it }
+    }
 }

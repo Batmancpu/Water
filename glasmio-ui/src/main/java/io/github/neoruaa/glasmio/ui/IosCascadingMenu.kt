@@ -294,8 +294,10 @@ fun GlasmioCascadingMenu(
     val selectedTitleWeight = selectedItem?.let { rememberMenuLabelWeight(it.title, triggerTitleStyle) }
     val textMeasurer = rememberTextMeasurer()
     val headerLabelStyle = MenuLabelStyle(IosTypography.footnote)
-    val headerLabelSizes = headerActions.map { action ->
-        textMeasurer.measure(action.title, style = headerLabelStyle.textStyle, maxLines = 1).size
+    val headerLabelSizes = remember(headerActions, headerLabelStyle, textMeasurer, density) {
+        headerActions.map { action ->
+            textMeasurer.measure(action.title, style = headerLabelStyle.textStyle, maxLines = 1).size
+        }
     }
     val headerRows = if (headerActions.isEmpty()) 0 else 2
     val headerActionHeightPx = with(density) {
@@ -350,10 +352,15 @@ fun GlasmioCascadingMenu(
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val columns = remember(items) { menuItemColumns(items) }
     val extraCheckWidth = if (columns.checks && columns.icons) MenuItemCheckWidth + MenuItemCheckSpacing else 0.dp
+    val bodyStyle = IosTypography.body
+    val longestRowWidth = remember(items, headerActions.isEmpty(), bodyStyle, textMeasurer, density) {
+        if (headerActions.isEmpty()) {
+            items.maxOfOrNull {
+                textMeasurer.measure(it.title, style = bodyStyle, maxLines = if ('\n' in it.title) 2 else 1).size.width
+            } ?: 0
+        } else 0
+    }
     val menuWidth = if (headerActions.isEmpty()) {
-        val longestRowWidth = items.maxOfOrNull {
-            textMeasurer.measure(it.title, style = IosTypography.body, maxLines = if ('\n' in it.title) 2 else 1).size.width
-        } ?: 0
         maxOf(if (headerContent != null) 250.dp else PopupMenuWidth, with(density) { longestRowWidth.toDp() } + 104.dp + extraCheckWidth)
             .coerceAtMost((windowWidth - 24.dp).coerceAtLeast(1.dp))
     } else {
@@ -485,7 +492,7 @@ fun GlasmioCascadingMenu(
                         val bottomLimit = with(density) { (safeViewport.bottom - popupOriginInHost.y).toDp() } - verticalMargin
                         val sourceHeight = with(density) { source.height.toDp() }
                         val childRows = activePanel.children
-                        val childColumns = menuItemColumns(childRows, activePanel)
+                        val childColumns = remember(childRows, activePanel) { menuItemColumns(childRows, activePanel) }
                         val separatorInset = if (childColumns.checks) MenuItemHorizontalInset else 12.dp
                         val childHeight by remember(density, childRows, headingHeight, itemHeight, separatorHeight) {
                             derivedStateOf {
