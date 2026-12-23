@@ -230,10 +230,11 @@ fun GlasmioAlertDialog(
                             val measurer = rememberTextMeasurer()
                             val density = androidx.compose.ui.platform.LocalDensity.current
                             val available = (constraints.maxWidth - with(density) { 8.dp.roundToPx() } * (buttons.size - 1)) / buttons.size
+                            val buttonStyle = IosTypography.headline
                             val padPx = with(density) { 24.dp.roundToPx() }
-                            val maxButtonWidth = remember(buttons, measurer, density) {
+                            val maxButtonWidth = remember(buttons, measurer, density, buttonStyle) {
                                 buttons.maxOf {
-                                    measurer.measure(it.label, IosTypography.headline, softWrap = false).size.width + padPx
+                                    measurer.measure(it.label, buttonStyle, softWrap = false).size.width + padPx
                                 }
                             }
                             val stacked = buttonLayout == GlasmioAlertButtonLayout.Stacked ||
