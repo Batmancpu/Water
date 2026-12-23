@@ -485,7 +485,7 @@ class GlasmioMenuAnchorState constructor() {
     }
 }
 
-@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
 private val SharedLiquidMenuShaderPrograms = object : ThreadLocal<LiquidMenuShaderPrograms>() {
     override fun initialValue(): LiquidMenuShaderPrograms = LiquidMenuShaderPrograms()
 }

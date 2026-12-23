@@ -207,6 +207,7 @@ internal object FrameDiagnostics {
         rawNanos[index] = durationNanos
         deadlineNanos[index] = periodNanos
         queueNanos[index] = -1L
+        vsyncDelayNanos[index] = -1L
         inputNanos[index] = -1L
         animNanos[index] = -1L
         syncNanos[index] = -1L
@@ -230,6 +231,8 @@ internal object FrameDiagnostics {
         stageIds.clear()
         stageNames.add("Other")
         stageIds["Other"] = 0
+        stageHistoryPos = 0
+        stageHistoryCount = 0
         currentStageName = null
         currentPageName = "Other"
         currentStageId = 0

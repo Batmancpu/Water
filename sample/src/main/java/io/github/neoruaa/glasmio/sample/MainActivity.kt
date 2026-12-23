@@ -3060,10 +3060,11 @@ private fun WaterExercise(lab: WaterLab) {
                                     if (!hit && targetId == "MsgReaction:star") {
                                         // Scroll reaction pill horizontally so the trailing star button enters the viewport
                                         val anchor = registry.get("MsgReaction:question") ?: registry.get("MsgReaction:love")
-                                        if (anchor != null) {
+                                        val anchorView = anchor?.view
+                                        if (anchor != null && anchorView != null) {
                                             val rowY = anchor.boundsInWindow.center.y
                                             touchEvents += driver.drag(
-                                                anchor.view,
+                                                anchorView,
                                                 anchor.boundsInWindow.right,
                                                 rowY,
                                                 anchor.boundsInWindow.left - 180f,
