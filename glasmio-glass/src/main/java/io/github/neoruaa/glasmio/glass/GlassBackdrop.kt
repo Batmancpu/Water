@@ -144,7 +144,7 @@ fun GlasmioBackdropHost(
     modifier: Modifier = Modifier,
     sampledContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
     overlayContent: @Composable BoxScope.(LayerBackdrop) -> Unit,
-) = BackdropHost(modifier, uniformFill = false, bounded = false, sampledContent, overlayContent)
+) = BackdropHost(modifier, uniformFill = false, bounded = false, staticContent = false, sampledContent, overlayContent)
 
 /** When requested, each material samples within the source bounds, including after later layer changes. */
 @Composable
