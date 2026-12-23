@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.neoruaa.glasmio.core.glasmioObserveBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -244,7 +245,7 @@ fun GlasmioAlertDialog(
                                             GlasmioAlertButton(
                                                 text = button.label,
                                                 onClick = { if (visible) button.onClick() },
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.weight(1f).glasmioObserveBounds("AlertBtn:${button.label}"),
                                                 role = button.role,
                                                 enabled = button.enabled,
                                             )
@@ -261,7 +262,7 @@ fun GlasmioAlertDialog(
                                             GlasmioAlertButton(
                                                 text = button.label,
                                                 onClick = { if (visible) button.onClick() },
-                                                modifier = Modifier.fillMaxWidth(),
+                                                modifier = Modifier.fillMaxWidth().glasmioObserveBounds("AlertBtn:${button.label}"),
                                                 role = button.role,
                                                 enabled = button.enabled,
                                             )

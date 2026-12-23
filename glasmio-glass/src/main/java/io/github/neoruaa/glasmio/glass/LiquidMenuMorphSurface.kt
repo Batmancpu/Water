@@ -139,6 +139,9 @@ fun LiquidMenuMorphSurface(
     val contourPath = remember { Path() }
     val samplingLayer = remember { GraphicsLayerBlockScope() }
     val fieldTexture = remember { LiquidMenuFieldTexture() }
+    DisposableEffect(fieldTexture) {
+        onDispose { fieldTexture.update(null, Offset.Zero) }
+    }
     val foreground = rememberGraphicsLayer()
     val sourceContents = rememberGraphicsLayer()
     val materialOpacity = rememberGraphicsLayer()
@@ -634,6 +637,28 @@ class LiquidMenuFieldTexture {
     val height: Int get() = sampled?.height ?: 1
     val input: BitmapShader? get() = if (sampled != null) current else null
 
+    companion object {
+        @androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP)
+        val bitmapsAllocated = java.util.concurrent.atomic.AtomicLong(0L)
+        @androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP)
+        val bitmapBytesAllocated = java.util.concurrent.atomic.AtomicLong(0L)
+        @androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP)
+        val uploadsSkipped = java.util.concurrent.atomic.AtomicLong(0L)
+        private var sharedUpload: ByteBuffer? = null
+
+        @Synchronized
+        private fun acquireUploadBuffer(minBytes: Int): ByteBuffer {
+            val current = sharedUpload
+            if (current != null && current.capacity() >= minBytes) {
+                current.clear()
+                return current
+            }
+            val capacity = maxOf(minBytes.toLong(), (current?.capacity() ?: 0).toLong() * 3 / 2, 4096L)
+                .coerceAtMost(16L * 1024L * 1024L).toInt()
+            return ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder()).also { sharedUpload = it }
+        }
+    }
+
     // RGBA_F16 storage requires the raw half-float bits, rather than numeric conversion.
     @android.annotation.SuppressLint("HalfFloat")
     fun update(value: LiquidMenuGaussianField?, offset: Offset) {
@@ -648,7 +673,10 @@ class LiquidMenuFieldTexture {
             return
         }
         origin = value.origin + offset
-        if (previous === value && generation == value.generation) return
+        if (previous === value && generation == value.generation) {
+            uploadsSkipped.incrementAndGet()
+            return
+        }
         generation = value.generation
         // RenderEffect snapshots retain their child shader's pixels by reference. A field
         // nested in RuntimeShader is not covered by HWUI's direct BitmapShader pinning.
@@ -656,16 +684,10 @@ class LiquidMenuFieldTexture {
         // display-list reference is released. A frame-counted ring cannot bound RT latency.
         val bitmap = Bitmap.createBitmap(value.width, value.height, Bitmap.Config.RGBA_F16,
             false, ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB)).apply { setPremultiplied(false) }
-        // copyPixelsFromBuffer copies synchronously; upload storage is not GPU-owned.
-        if ((upload?.capacity() ?: 0) < bitmap.byteCount) {
-            val capacity = maxOf(bitmap.byteCount.toLong(),
-                (upload?.capacity() ?: 0).toLong() * 3 / 2, 4096L)
-                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            upload = null
-            upload = ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder())
-        }
-        val bytes = requireNotNull(upload)
-        bytes.clear()
+        bitmapsAllocated.incrementAndGet()
+        bitmapBytesAllocated.addAndGet(bitmap.byteCount.toLong())
+        // copyPixelsFromBuffer copies synchronously; reuse a single shared direct upload buffer.
+        val bytes = acquireUploadBuffer(bitmap.byteCount)
         val stride = bitmap.rowBytes
         if (!LiquidMenuNativeField.pack(value.rgba, value.width, value.height, stride, bytes)) {
             repeat(value.height) { row ->

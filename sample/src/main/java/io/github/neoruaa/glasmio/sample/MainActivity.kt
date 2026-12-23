@@ -1226,9 +1226,9 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
                 }
                 GlasmioToolbarContactRow(enabled = glassFusion) {
                     GlasmioToolbarActionGroup(style = if (separated) GlasmioToolbarActionStyle.Separated else GlasmioToolbarActionStyle.Merged) {
-                        GlasmioIconButton(onClick = {}) { SfIcon("plus", "Add") }
-                        GlasmioIconButton(onClick = { favorite = false }) { SfIcon("arrow.counterclockwise", "Reset") }
-                        GlasmioIconButton(onClick = { favorite = !favorite }) {
+                        GlasmioIconButton(onClick = {}, modifier = Modifier.benchmarkTarget("Materials:Add", BenchmarkAction.TAP, 3)) { SfIcon("plus", "Add") }
+                        GlasmioIconButton(onClick = { favorite = false }, modifier = Modifier.benchmarkTarget("Materials:Reset", BenchmarkAction.TAP, 4)) { SfIcon("arrow.counterclockwise", "Reset") }
+                        GlasmioIconButton(onClick = { favorite = !favorite }, modifier = Modifier.benchmarkTarget("Materials:Like", BenchmarkAction.TAP, 5)) {
                             SfIcon(if (favorite) "heart.fill" else "heart", if (favorite) "Unlike" else "Like")
                         }
                     }
@@ -1238,7 +1238,7 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
                         itemCount = 3,
                         separatorCount = 1,
                         reserveCheckmarkSpace = true,
-                        anchor = { open -> GlasmioIconButton(open) { SfIcon("ellipsis", "Example menu") } },
+                        anchor = { open -> GlasmioIconButton(open, modifier = Modifier.benchmarkTarget("Materials:MenuBtn", BenchmarkAction.TAP, 6)) { SfIcon("ellipsis", "Example menu") } },
                     ) { backdrop, close ->
                         GlasmioMenuItem(
                             title = "Merge Actions",
@@ -1265,6 +1265,7 @@ private fun MaterialsDemo(layout: SamplePageLayout, onOpen: (String) -> Unit) {
                 anchor = {
                     GlasmioButton(
                         onClick = { visible = true },
+                        modifier = Modifier.benchmarkTarget("Materials:PopoverBtn", BenchmarkAction.TAP, 7),
                         size = GlasmioButtonSize.Medium,
                     ) { Text("Popover") }
                 },
@@ -1645,7 +1646,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlasmioButton(onClick = { colorPicker = true }, modifier = Modifier.benchmarkTarget("Controls:ColorPickerBtn", BenchmarkAction.TAP, 21), enabled = enabled, size = GlasmioButtonSize.Medium) { Text("Color Picker") }
-                GlasmioColorWell(color, { colorPicker = true }, "Choose color", enabled = enabled)
+                GlasmioColorWell(color, { colorPicker = true }, "Choose color", modifier = Modifier.benchmarkTarget("Controls:ColorWell", BenchmarkAction.TAP, 21), enabled = enabled)
             }
         }
         item {
@@ -2386,10 +2387,16 @@ private fun MenusDemo(bottomPadding: Dp, dark: Boolean, onDark: (Boolean) -> Uni
             item {
                 GlasmioGroupedList {
                     GlasmioListRow("Pop-up Button", showTopSeparator = false, trailing = {
-                        GlasmioPopUpButton(selection.takeIf { it in listOf("Default", "Recent", "Name") } ?: "Default", listOf("Default", "Recent", "Name"), { selection = it }, { it })
+                        GlasmioPopUpButton(
+                            selection.takeIf { it in listOf("Default", "Recent", "Name") } ?: "Default",
+                            listOf("Default", "Recent", "Name"),
+                            { selection = it },
+                            { it },
+                            modifier = Modifier.benchmarkTarget("Menus:PopUpButton", BenchmarkAction.TAP, 40),
+                        )
                     })
-                    GlasmioListRow("Alert", onClick = { alert = true })
-                    GlasmioListRow("Input Alert", onClick = { inputAlert = true })
+                    GlasmioListRow("Alert", onClick = { alert = true }, modifier = Modifier.benchmarkTarget("Menus:AlertRow", BenchmarkAction.TAP, 41))
+                    GlasmioListRow("Input Alert", onClick = { inputAlert = true }, modifier = Modifier.benchmarkTarget("Menus:InputAlertRow", BenchmarkAction.TAP, 42))
                 }
             }
             item {
@@ -2789,15 +2796,18 @@ private fun WaterExercise(lab: WaterLab) {
     LaunchedEffect(lab) {
         val log = StringBuilder()
         val started = android.os.SystemClock.elapsedRealtime()
-        var prevCpu = android.os.Process.getElapsedCpuTime()
+        val startCpu = android.os.Process.getElapsedCpuTime()
+        var prevCpu = startCpu
         var prevGc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
         var prevGcMs = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
         var prevNative = android.os.Debug.getNativeHeapAllocatedSize()
+        var peakNative = prevNative
         fun checkpoint(name: String) {
             val gc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
             val pause = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
             val cpu = android.os.Process.getElapsedCpuTime()
             val native = android.os.Debug.getNativeHeapAllocatedSize()
+            if (native > peakNative) peakNative = native
             val power = context.getSystemService(android.os.PowerManager::class.java)
             val cpuDelta = cpu - prevCpu
             val gcDelta = gc - prevGc
@@ -2904,17 +2914,34 @@ private fun WaterExercise(lab: WaterLab) {
                             val deferMaster = visitedTargets
                             for (step in 0..8) {
                                 val hadColorPicker = "Controls:ColorPickerBtn" in deferMaster
+                                val hadColorWell = "Controls:ColorWell" in deferMaster
                                 touchEvents += driver.exerciseRegisteredTargets(
                                     windowHeightPx = h,
                                     visited = deferMaster,
                                     onStage = ::stage,
                                 )
-                                // Dismiss Color Picker sheet if we just tapped ColorPickerBtn
-                                if (!hadColorPicker && "Controls:ColorPickerBtn" in deferMaster) {
-                                    delay(500)
-                                    driver.tap(touchView, cx, h * 0.12f)
-                                    touchEvents += 2
-                                    delay(350)
+                                val openedPicker = (!hadColorPicker && "Controls:ColorPickerBtn" in deferMaster) ||
+                                    (!hadColorWell && "Controls:ColorWell" in deferMaster)
+                                if (openedPicker) {
+                                    // Exercise ColorPicker subcontrols inside its own sheet window on first open
+                                    if (!hadColorPicker) {
+                                        registry.awaitTarget("ColorPicker:ModeSegment", 1_800L)?.let { seg ->
+                                            stage("Touch ColorPicker:ModeSegment")
+                                            touchEvents += driver.exerciseTarget(seg)
+                                            visitedTargets.add("ColorPicker:ModeSegment")
+                                            delay(260)
+                                        }
+                                        registry.awaitTarget("ColorPicker:Eyedropper", 1_200L)?.let { eye ->
+                                            stage("Touch ColorPicker:Eyedropper")
+                                            touchEvents += driver.exerciseTarget(eye)
+                                            visitedTargets.add("ColorPicker:Eyedropper")
+                                            delay(220)
+                                        }
+                                    }
+                                    val closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
+                                    if (!closed) {
+                                        log.appendLine("warn colorpicker_close_not_found")
+                                    }
                                 }
                                 if (step < 8) {
                                     stage("Touch Controls scroll#$step")
@@ -2939,12 +2966,21 @@ private fun WaterExercise(lab: WaterLab) {
                             checkpoint("touch_controls_all")
                         }
                         "Menus" -> {
+                            // Pop-up button, Alert, and Input Alert rows
+                            tapObserved("Menus:PopUpButton", timeoutMs = 1_200L, waitAfterMs = 260L)
+                            if (tapObserved("Menus:AlertRow", timeoutMs = 1_200L, waitAfterMs = 360L)) {
+                                tapObserved("AlertBtn:Cancel", timeoutMs = 1_500L, waitAfterMs = 260L)
+                            }
+                            if (tapObserved("Menus:InputAlertRow", timeoutMs = 1_200L, waitAfterMs = 360L)) {
+                                tapObserved("AlertBtn:Cancel", timeoutMs = 1_500L, waitAfterMs = 260L)
+                            }
                             // Cascading menu: exercise EVERY header action, top-level item, submenu, and sub-submenu
                             val cascadePaths = listOf(
                                 listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Newest First"),
                                 listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Oldest First"),
                                 listOf("MenuItem:Sort By", "SubMenuItem:1:Name"),
                                 listOf("MenuItem:Sort By", "SubMenuItem:1:Recent"),
+                                listOf("MenuItem:Favorite"),
                                 listOf("MenuHeader:Download"),
                                 listOf("MenuHeader:Favorite"),
                                 listOf("MenuHeader:Share"),
@@ -2952,88 +2988,67 @@ private fun WaterExercise(lab: WaterLab) {
                             for ((idx, path) in cascadePaths.withIndex()) {
                                 stage("Touch Cascade path#$idx")
                                 lab.menu = 2
-                                delay(480)
+                                delay(520)
                                 for (stepId in path) {
-                                    tapObserved(stepId, timeoutMs = 1_800L, waitAfterMs = 340L)
+                                    tapObserved(stepId, timeoutMs = 2_000L, waitAfterMs = 360L)
                                 }
                                 lab.menu = 0
-                                delay(300)
+                                delay(320)
                             }
                             // Popover: open and exercise Dark Mode switch (toggle + restore) and Note text field
                             stage("Touch Popover subcontrols")
                             lab.menu = 3
-                            delay(500)
-                            if (tapObserved("Menus:Popover:DarkMode", waitAfterMs = 220L)) {
-                                tapObserved("Menus:Popover:DarkMode", waitAfterMs = 220L)
+                            delay(520)
+                            if (tapObserved("Menus:Popover:DarkMode", waitAfterMs = 240L)) {
+                                tapObserved("Menus:Popover:DarkMode", waitAfterMs = 240L)
                             }
                             tapObserved("Menus:Popover:NoteField", waitAfterMs = 240L)
                             lab.menu = 0
-                            delay(320)
-                            // Alert: open briefly once (no redundant loop)
-                            stage("Touch Alert")
-                            lab.menu = 4
-                            delay(500)
-                            lab.menu = 0
-                            delay(300)
+                            delay(340)
                             checkpoint("touch_menus_all")
                         }
                         "Messages" -> {
-                            val reactionIds = listOf("love", "like", "dislike", "laugh", "emphasize", "question", "star")
-                            // Test every emoji reaction via real long-press on Bubble0
-                            for (rid in reactionIds) {
-                                val bubble = registry.awaitTarget("Messages:Bubble0", 1_600L)
-                                if (bubble != null) {
-                                    stage("Touch MsgReaction:$rid")
+                            suspend fun longPressAndTap(bubbleId: String, targetId: String, dismissAlert: Boolean = false): Boolean {
+                                repeat(2) { attempt ->
+                                    val bubble = registry.awaitTarget(bubbleId, 1_800L) ?: return false
+                                    stage("Touch $targetId")
                                     touchEvents += driver.exerciseTarget(bubble)
-                                    visitedTargets.add("Messages:Bubble0")
-                                    delay(360)
-                                    tapObserved("MsgReaction:$rid", timeoutMs = 1_500L, waitAfterMs = 280L)
-                                }
-                            }
-                            // Test More Reactions (+) button
-                            registry.awaitTarget("Messages:Bubble0", 1_600L)?.let { bubble ->
-                                stage("Touch MsgReactionMore")
-                                touchEvents += driver.exerciseTarget(bubble)
-                                delay(360)
-                                val tapped = tapObserved("MsgReactionMore", timeoutMs = 1_500L, waitAfterMs = 320L)
-                                if (tapped) {
-                                    // Dismiss the Add Reaction alert dialog by tapping outside scrim
-                                    driver.tap(touchView, cx, h * 0.14f)
-                                    touchEvents += 2
-                                    delay(260)
-                                }
-                            }
-                            // Test context menu actions (Copy, Pin, Delete)
-                            for (actionId in listOf("MsgAction:Copy", "MsgAction:Pin", "MsgAction:Reply", "MsgAction:Delete")) {
-                                val bubble = registry.awaitTarget("Messages:Bubble0", 1_600L)
-                                if (bubble != null) {
-                                    stage("Touch $actionId")
-                                    touchEvents += driver.exerciseTarget(bubble)
-                                    delay(360)
-                                    val tapped = tapObserved(actionId, timeoutMs = 1_500L, waitAfterMs = 320L)
-                                    if (tapped && actionId == "MsgAction:Reply") {
-                                        driver.tap(touchView, cx, h * 0.14f)
+                                    visitedTargets.add(bubbleId)
+                                    delay(if (attempt == 0) 560L else 700L)
+                                    val hit = tapObserved(targetId, timeoutMs = 2_200L, waitAfterMs = 340L)
+                                    if (hit) {
+                                        if (dismissAlert) {
+                                            tapObserved("AlertBtn:Cancel", timeoutMs = 1_600L, waitAfterMs = 280L)
+                                        }
+                                        return true
+                                    }
+                                    // Clean up any open reaction/context popup before retrying
+                                    registry.get("MsgAction:Copy")?.view?.let { popupView ->
+                                        driver.tap(popupView, 16f, h * 0.12f)
                                         touchEvents += 2
-                                        delay(260)
+                                        delay(320)
                                     }
                                 }
+                                return false
                             }
-                            // Long-press outgoing Bubble1 and dismiss via scrim tap
-                            registry.awaitTarget("Messages:Bubble1", 1_600L)?.let { bubble ->
-                                stage("Touch Messages:Bubble1")
-                                touchEvents += driver.exerciseTarget(bubble)
-                                visitedTargets.add("Messages:Bubble1")
-                                delay(400)
-                                val popupView = registry.get("MsgAction:Copy")?.view ?: touchView
-                                driver.tap(popupView, 16f, h * 0.12f)
-                                touchEvents += 2
-                                delay(280)
+                            val reactionIds = listOf("love", "like", "dislike", "laugh", "emphasize", "question", "star")
+                            for (rid in reactionIds) {
+                                longPressAndTap("Messages:Bubble0", "MsgReaction:$rid")
                             }
+                            // Test More Reactions (+) button and cancel dialog
+                            longPressAndTap("Messages:Bubble0", "MsgReactionMore", dismissAlert = true)
+                            // Test Edit on outgoing Bubble1
+                            longPressAndTap("Messages:Bubble1", "MsgAction:Edit", dismissAlert = true)
+                            // Test context menu actions (Copy, Pin, Reply, Delete) on Bubble0
+                            longPressAndTap("Messages:Bubble0", "MsgAction:Copy")
+                            longPressAndTap("Messages:Bubble0", "MsgAction:Pin")
+                            longPressAndTap("Messages:Bubble0", "MsgAction:Reply", dismissAlert = true)
+                            longPressAndTap("Messages:Bubble0", "MsgAction:Delete")
                             // Scroll to Reset Messages and restore
                             stage("Touch Messages scroll")
                             touchEvents += driver.scrollVertical(touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L)
-                            delay(220)
-                            tapObserved("Messages:Reset", timeoutMs = 1_400L, waitAfterMs = 240L)
+                            delay(240)
+                            tapObserved("Messages:Reset", timeoutMs = 1_600L, waitAfterMs = 240L)
                             checkpoint("touch_messages_all")
                         }
                         else -> {
@@ -3087,9 +3102,14 @@ private fun WaterExercise(lab: WaterLab) {
                 val shader = isRuntimeShaderSupported()
                 val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
                 val coverage = io.github.neoruaa.glasmio.sample.benchmark.BenchmarkManifest.formatCoverage(visitedTargets)
+                val totalElapsedMs = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+                val totalCpuMs = android.os.Process.getElapsedCpuTime() - startCpu
+                val avgCpuPct = totalCpuMs * 100f / totalElapsedMs
+                val peakNativeMb = peakNative / (1024f * 1024f)
                 lab.result = report + "\n" + coverage +
                     "\nWATER UNIFIED FULL BENCHMARK · in-process MotionEvent dispatch (no Accessibility required)\n" +
-                    "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader counters=cumulative\n" +
+                    "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader " +
+                    "total_elapsed_ms=$totalElapsedMs avg_cpu_percent=${String.format(java.util.Locale.US, "%.1f", avgCpuPct)} peak_native_mb=${String.format(java.util.Locale.US, "%.1f", peakNativeMb)} counters=cumulative\n" +
                     log.toString()
             } finally {
                 io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.enabled = false

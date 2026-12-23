@@ -72,7 +72,8 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine()
     appendLine("RENDERING")
     appendLine("AGSL_platform_eligible=${snapshot.runtimeShaderPlatformEligible} (driver execution path requires device validation)")
-    appendLine("GPU_renderer=not queried by this report")
+    val socModel = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else "unknown"
+    appendLine("hardware=${android.os.Build.HARDWARE}; soc_model=$socModel; board=${android.os.Build.BOARD}")
     appendLine()
     appendLine("WINDOW FRAME PACING (combined samples, not display FPS; groups sorted by total positive overrun)")
     val frames = snapshot.framePerformance
@@ -98,9 +99,24 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("memory_class_mb=${snapshot.memoryClassMb}; large_memory_class_mb=${snapshot.largeMemoryClassMb}")
     appendLine("system_available_mb=${snapshot.systemAvailableMb}; system_low_memory=${snapshot.systemLowMemory}")
     appendLine("process_pss_kb=${snapshot.processPssKb}")
+    runCatching {
+        val memInfo = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+        appendLine(
+            "pss_breakdown_kb dalvik=${memInfo.dalvikPss} native=${memInfo.nativePss} " +
+                "graphics=${memInfo.getMemoryStat("summary.graphics") ?: "na"} " +
+                "code=${memInfo.getMemoryStat("summary.code") ?: "na"} " +
+                "private_other=${memInfo.getMemoryStat("summary.private-other") ?: "na"}"
+        )
+    }
     appendLine("java_heap_used_mb=${snapshot.javaHeapUsedMb}; java_heap_max_mb=${snapshot.javaHeapMaxMb}")
     appendLine("native_heap_used_mb=${snapshot.nativeHeapUsedMb}; native_heap_size_mb=${snapshot.nativeHeapSizeMb?.toString() ?: "unavailable"}")
     appendLine("process_cpu_ms=${snapshot.processCpuMs?.toString() ?: "unavailable"}; gc_count=${snapshot.gcCount}; gc_time_ms=${snapshot.gcTimeMs}")
+    runCatching {
+        val allocs = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapsAllocated.get()
+        val bytes = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapBytesAllocated.get()
+        val skipped = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.uploadsSkipped.get()
+        appendLine("field_texture_allocs=$allocs field_texture_mb=${"%.1f".format(Locale.ROOT, bytes / (1024f * 1024f))} uploads_skipped=$skipped")
+    }
     appendLine("thermal_status=${snapshot.thermalStatus}")
     appendLine()
     appendLine("POWER")

@@ -99,6 +99,7 @@ import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
+import io.github.neoruaa.glasmio.core.glasmioObserveBounds
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -217,11 +218,17 @@ fun GlasmioColorPicker(
             GlasmioSheetTopToolbar(
                 title = title,
                 navigation = {
-                    GlasmioSheetToolbarButton(onClick = ::dismiss) { SfIcon("xmark", labels.close) }
+                    GlasmioSheetToolbarButton(
+                        onClick = ::dismiss,
+                        modifier = Modifier.glasmioObserveBounds("ColorPicker:Close"),
+                    ) { SfIcon("xmark", labels.close) }
                 },
                 actions = {
                     if (eyedropperSource != null) {
-                        GlasmioSheetToolbarButton(onClick = { sampling = !sampling }) {
+                        GlasmioSheetToolbarButton(
+                            onClick = { sampling = !sampling },
+                            modifier = Modifier.glasmioObserveBounds("ColorPicker:Eyedropper"),
+                        ) {
                             SfIcon("eyedropper", labels.eyedropper, tint = if (sampling) LocalGlassColors.current.accent else LocalGlassColors.current.content)
                         }
                     }
@@ -244,7 +251,7 @@ fun GlasmioColorPicker(
                     mode = it
                 },
                 onReselect = { sampling = false },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().glasmioObserveBounds("ColorPicker:ModeSegment"),
             )
             Spacer(Modifier.height(16.dp))
             // Keep fit-content sheet geometry stable across picker modes.

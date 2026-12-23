@@ -754,6 +754,15 @@ private fun CascadingMenuRow(row: CascadingRow) {
 private fun submenuWeight(progress: Float): Float =
     lerp(FontWeight.Normal.weight.toFloat(), SubmenuExpandedLabelWeight, progress)
 
+private data class MenuWeightCacheKey(
+    val typefaceHash: Int,
+    val title: String,
+    val declaredAxes: String,
+)
+
+private val MenuWeightCache = object : android.util.LruCache<MenuWeightCacheKey, MenuVariableWeight>(64) {}
+private val MissingMenuWeights = java.util.Collections.synchronizedSet(HashSet<String>())
+
 @Composable
 private fun rememberMenuLabelWeight(title: String, style: TextStyle): MenuVariableWeight? {
     val resolver = LocalFontFamilyResolver.current
@@ -769,7 +778,19 @@ private fun rememberMenuLabelWeight(title: String, style: TextStyle): MenuVariab
         val declaredAxes = hostFont?.variationSettings?.settings.orEmpty().map {
             FontVariationAxis(it.axisName, it.toVariationValue(density))
         }
-        regular.menuWeightVariation(title, declaredAxes)
+        val axesKey = declaredAxes.joinToString(",") { "${it.tag}:${it.styleValue}" }
+        val cacheKey = MenuWeightCacheKey(System.identityHashCode(regular), title, axesKey)
+        MenuWeightCache.get(cacheKey)?.let { return@remember it }
+        val missKey = "${cacheKey.typefaceHash}:$title:$axesKey"
+        if (missKey in MissingMenuWeights) return@remember null
+        val computed = regular.menuWeightVariation(title, declaredAxes)
+        if (computed != null) {
+            MenuWeightCache.put(cacheKey, computed)
+        } else {
+            if (MissingMenuWeights.size > 256) MissingMenuWeights.clear()
+            MissingMenuWeights.add(missKey)
+        }
+        computed
     }
 }
 
@@ -786,13 +807,13 @@ private fun menuLabelStyle(style: TextStyle, variation: MenuVariableWeight?, pro
     }
 }
 
-private const val MenuWeightQuantizationStep = 10
+private const val MenuWeightQuantizationStep = 25
 
 private class MenuVariableWeight(
     private val expandedFamily: FontFamily,
     private val typefaceAt: (Float) -> Typeface?,
 ) {
-    private val cache = HashMap<Int, FontFamily?>(24)
+    private val cache = HashMap<Int, FontFamily?>(8)
 
     fun familyAt(progress: Float): FontFamily? {
         if (progress <= 0f) return null
