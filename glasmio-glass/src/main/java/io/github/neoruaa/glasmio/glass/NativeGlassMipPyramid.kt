@@ -362,7 +362,7 @@ internal class RetainedBackingSize {
         }
         lastRequired = required
         if (retained.width >= aligned.width && retained.height >= aligned.height &&
-            retained.width <= aligned.width * 2 + 256 && retained.height <= aligned.height * 2 + 256
+            retained.width <= aligned.width * 3 / 2 + 128 && retained.height <= aligned.height * 3 / 2 + 128
         ) {
             return retained
         }
@@ -419,7 +419,7 @@ internal class SharedStaticMipPyramid : SharedBackdropMipCache {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !backdrop.staticContent) return false
         val sourceSize = backdrop.graphicsLayer.size
         if (sourceSize.width !in 1..4096 || sourceSize.height !in 1..4096) return false
-        val targetLevels = maxOf(requiredLevels, 6)
+        val targetLevels = requiredLevels.coerceAtLeast(1)
         if (cachedContext === context &&
             recordedRevision == backdrop.recordingRevision &&
             recordedSourceSize == sourceSize &&

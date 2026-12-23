@@ -2800,25 +2800,47 @@ private fun WaterExercise(lab: WaterLab) {
         var prevCpu = startCpu
         var prevGc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
         var prevGcMs = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
+        var prevAllocBytes = android.os.Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
         var prevNative = android.os.Debug.getNativeHeapAllocatedSize()
+        var prevFieldAllocs = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapsAllocated.get()
+        var prevFieldBytes = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapBytesAllocated.get()
         var peakNative = prevNative
         fun checkpoint(name: String) {
             val gc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
             val pause = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
+            val allocBytes = android.os.Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
             val cpu = android.os.Process.getElapsedCpuTime()
             val native = android.os.Debug.getNativeHeapAllocatedSize()
             if (native > peakNative) peakNative = native
+            val memInfo = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+            val graphicsKb = memInfo.getMemoryStat("summary.graphics") ?: "na"
+            val rt = Runtime.getRuntime()
+            val javaMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)
+            val fieldAllocs = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapsAllocated.get()
+            val fieldBytes = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapBytesAllocated.get()
+            val shaderHits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolHits.get()
+            val shaderMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolMisses.get()
             val power = context.getSystemService(android.os.PowerManager::class.java)
             val cpuDelta = cpu - prevCpu
             val gcDelta = gc - prevGc
             val gcMsDelta = pause - prevGcMs
+            val allocDeltaMb = (allocBytes - prevAllocBytes) / (1024f * 1024f)
             val nativeDeltaMb = (native - prevNative) / (1024f * 1024f)
+            val fieldAllocDelta = fieldAllocs - prevFieldAllocs
+            val fieldDeltaMb = (fieldBytes - prevFieldBytes) / (1024f * 1024f)
             log.appendLine(
                 "$name elapsed_ms=${android.os.SystemClock.elapsedRealtime()-started} " +
                     "process_cpu_ms=$cpu (+$cpuDelta) gc_count=$gc (+$gcDelta) gc_ms=$pause (+$gcMsDelta) " +
-                    "native_bytes=$native (${String.format(java.util.Locale.US, "%+.1f", nativeDeltaMb)}MB) thermal=${power?.currentThermalStatus}"
+                    "art_alloc=+${String.format(java.util.Locale.US, "%.1f", allocDeltaMb)}MB " +
+                    "java_mb=$javaMb " +
+                    "native_bytes=$native (${String.format(java.util.Locale.US, "%+.1f", nativeDeltaMb)}MB) " +
+                    "pss_kb=${memInfo.totalPss} (d=${memInfo.dalvikPss} n=${memInfo.nativePss} g=$graphicsKb) " +
+                    "field=+$fieldAllocDelta(${String.format(java.util.Locale.US, "+%.1f", fieldDeltaMb)}MB) " +
+                    "shpool=$shaderHits/$shaderMisses " +
+                    "thermal=${power?.currentThermalStatus}"
             )
-            prevCpu = cpu; prevGc = gc; prevGcMs = pause; prevNative = native
+            prevCpu = cpu; prevGc = gc; prevGcMs = pause; prevAllocBytes = allocBytes
+            prevNative = native; prevFieldAllocs = fieldAllocs; prevFieldBytes = fieldBytes
         }
         fun stage(name: String) {
             FrameDiagnostics.stage = name
@@ -2910,38 +2932,46 @@ private fun WaterExercise(lab: WaterLab) {
                         "Controls" -> {
                             // Incrementally scroll through the entire Controls screen so EVERY slider, segment, and button is exercised.
                             // Defer MasterEnabled so it doesn't disable all controls below it.
-                            visitedTargets.add("Controls:MasterEnabled") // exercised explicitly after scrolling back up
-                            val deferMaster = visitedTargets
+                            val skipMaster = setOf("Controls:MasterEnabled")
+                            val pickerTriggers = setOf("Controls:ColorPickerBtn", "Controls:ColorWell")
                             for (step in 0..8) {
-                                val hadColorPicker = "Controls:ColorPickerBtn" in deferMaster
-                                val hadColorWell = "Controls:ColorWell" in deferMaster
-                                touchEvents += driver.exerciseRegisteredTargets(
-                                    windowHeightPx = h,
-                                    visited = deferMaster,
-                                    onStage = ::stage,
-                                )
-                                val openedPicker = (!hadColorPicker && "Controls:ColorPickerBtn" in deferMaster) ||
-                                    (!hadColorWell && "Controls:ColorWell" in deferMaster)
-                                if (openedPicker) {
-                                    // Exercise ColorPicker subcontrols inside its own sheet window on first open
-                                    if (!hadColorPicker) {
-                                        registry.awaitTarget("ColorPicker:ModeSegment", 1_800L)?.let { seg ->
-                                            stage("Touch ColorPicker:ModeSegment")
-                                            touchEvents += driver.exerciseTarget(seg)
-                                            visitedTargets.add("ColorPicker:ModeSegment")
-                                            delay(260)
+                                var guard = 0
+                                while (guard++ < 4) {
+                                    val beforeCount = visitedTargets.size
+                                    val hadColorPicker = "Controls:ColorPickerBtn" in visitedTargets
+                                    val hadColorWell = "Controls:ColorWell" in visitedTargets
+                                    touchEvents += driver.exerciseRegisteredTargets(
+                                        windowHeightPx = h,
+                                        visited = visitedTargets,
+                                        onStage = ::stage,
+                                        skipIds = skipMaster,
+                                        stopAfterIds = pickerTriggers,
+                                    )
+                                    val openedPicker = (!hadColorPicker && "Controls:ColorPickerBtn" in visitedTargets) ||
+                                        (!hadColorWell && "Controls:ColorWell" in visitedTargets)
+                                    if (openedPicker) {
+                                        // Exercise ColorPicker subcontrols inside its own sheet window on first open
+                                        if (!hadColorPicker && "Controls:ColorPickerBtn" in visitedTargets) {
+                                            registry.awaitTarget("ColorPicker:ModeSegment", 1_800L)?.let { seg ->
+                                                stage("Touch ColorPicker:ModeSegment")
+                                                touchEvents += driver.exerciseTarget(seg)
+                                                visitedTargets.add("ColorPicker:ModeSegment")
+                                                delay(260)
+                                            }
+                                            registry.awaitTarget("ColorPicker:Eyedropper", 1_200L)?.let { eye ->
+                                                stage("Touch ColorPicker:Eyedropper")
+                                                touchEvents += driver.exerciseTarget(eye)
+                                                visitedTargets.add("ColorPicker:Eyedropper")
+                                                delay(220)
+                                            }
                                         }
-                                        registry.awaitTarget("ColorPicker:Eyedropper", 1_200L)?.let { eye ->
-                                            stage("Touch ColorPicker:Eyedropper")
-                                            touchEvents += driver.exerciseTarget(eye)
-                                            visitedTargets.add("ColorPicker:Eyedropper")
-                                            delay(220)
+                                        val closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
+                                        if (!closed) {
+                                            log.appendLine("warn colorpicker_close_not_found")
                                         }
+                                        continue
                                     }
-                                    val closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
-                                    if (!closed) {
-                                        log.appendLine("warn colorpicker_close_not_found")
-                                    }
+                                    if (visitedTargets.size == beforeCount) break
                                 }
                                 if (step < 8) {
                                     stage("Touch Controls scroll#$step")
@@ -2962,6 +2992,7 @@ private fun WaterExercise(lab: WaterLab) {
                                 delay(180)
                                 touchEvents += driver.exerciseTarget(master)
                                 delay(180)
+                                visitedTargets.add("Controls:MasterEnabled")
                             }
                             checkpoint("touch_controls_all")
                         }
@@ -2988,9 +3019,19 @@ private fun WaterExercise(lab: WaterLab) {
                             for ((idx, path) in cascadePaths.withIndex()) {
                                 stage("Touch Cascade path#$idx")
                                 lab.menu = 2
-                                delay(520)
+                                delay(if (idx == 0) 720L else 520L)
                                 for (stepId in path) {
-                                    tapObserved(stepId, timeoutMs = 2_000L, waitAfterMs = 360L)
+                                    // Give submenu reveal animations enough time to finish so childItemsInteractive (p > 0.95f) is true
+                                    val waitMs = if (stepId.startsWith("MenuItem:") || stepId.startsWith("SubMenuItem:1:")) 520L else 360L
+                                    var hit = tapObserved(stepId, timeoutMs = 2_200L, waitAfterMs = waitMs)
+                                    if (!hit) {
+                                        delay(320L)
+                                        hit = tapObserved(stepId, timeoutMs = 2_000L, waitAfterMs = waitMs)
+                                    }
+                                    if (!hit) {
+                                        log.appendLine("warn cascade_step_missed path=$idx step=$stepId")
+                                        break
+                                    }
                                 }
                                 lab.menu = 0
                                 delay(320)
@@ -3015,7 +3056,24 @@ private fun WaterExercise(lab: WaterLab) {
                                     touchEvents += driver.exerciseTarget(bubble)
                                     visitedTargets.add(bubbleId)
                                     delay(if (attempt == 0) 560L else 700L)
-                                    val hit = tapObserved(targetId, timeoutMs = 2_200L, waitAfterMs = 340L)
+                                    var hit = tapObserved(targetId, timeoutMs = 1_600L, waitAfterMs = 340L)
+                                    if (!hit && targetId == "MsgReaction:star") {
+                                        // Scroll reaction pill horizontally so the trailing star button enters the viewport
+                                        val anchor = registry.get("MsgReaction:question") ?: registry.get("MsgReaction:love")
+                                        if (anchor != null) {
+                                            val rowY = anchor.boundsInWindow.center.y
+                                            touchEvents += driver.drag(
+                                                anchor.view,
+                                                anchor.boundsInWindow.right,
+                                                rowY,
+                                                anchor.boundsInWindow.left - 180f,
+                                                rowY,
+                                                durationMs = 240L,
+                                            )
+                                            delay(260L)
+                                            hit = tapObserved(targetId, timeoutMs = 1_800L, waitAfterMs = 340L)
+                                        }
+                                    }
                                     if (hit) {
                                         if (dismissAlert) {
                                             tapObserved("AlertBtn:Cancel", timeoutMs = 1_600L, waitAfterMs = 280L)

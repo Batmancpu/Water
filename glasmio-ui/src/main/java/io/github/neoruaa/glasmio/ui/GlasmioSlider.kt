@@ -463,6 +463,17 @@ fun GlasmioSlider(
                     )
                 }
                 val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0f } }
+                val restingThumbModifier = remember(thumbTint) {
+                    Modifier.drawBehind {
+                        val radius = CornerRadius(size.height / 2f)
+                        drawRoundRect(color = thumbTint, cornerRadius = radius)
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = .08f),
+                            cornerRadius = radius,
+                            style = Stroke(width = 0.75.dp.toPx()),
+                        )
+                    }
+                }
                 PlaceControlLens(lensOverlay.takeIf { appearance.usesRefraction }, active = { isLifted }) {
                     Box(
                         Modifier.align(Alignment.CenterStart)
@@ -482,7 +493,7 @@ fun GlasmioSlider(
                                     if (appearance.usesRefraction) animation.pressProgress else 0f
                                 },
                             )
-                            .then(thumbGlassModifier),
+                            .then(if (isLifted) thumbGlassModifier else restingThumbModifier),
                     )
                 }
             }

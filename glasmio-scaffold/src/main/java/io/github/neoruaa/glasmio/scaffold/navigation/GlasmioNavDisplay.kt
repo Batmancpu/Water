@@ -81,6 +81,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import io.github.neoruaa.glasmio.core.GlasmioSwipeBackExclusionRegistry
 import io.github.neoruaa.glasmio.core.LocalGlasmioSwipeBackExclusions
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -844,8 +846,18 @@ fun <T : Any> GlasmioNavDisplay(
                         }
                     } else Modifier
                 val shadowModifier = if (hasMovingPageEdge) {
-                    Modifier.navigationGlassDropShadow(shape = { if (transitionEffects.enableCornerClip) windowShape else RectangleShape }, cacheBlurResult = true,
-                        shadowRadius = 12.dp, shadowOffsetY = (-3).dp, shadowAlpha = 0.04f)
+                    Modifier.drawBehind {
+                        val strip = 16.dp.toPx()
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.08f)),
+                                startX = -strip,
+                                endX = 0f,
+                            ),
+                            topLeft = Offset(-strip, 0f),
+                            size = Size(strip, size.height),
+                        )
+                    }
                 } else Modifier
 
                 Box(

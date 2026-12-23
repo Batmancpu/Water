@@ -146,13 +146,7 @@ internal fun GlasmioMessageReactionBar(
                 Row(
                     Modifier.fillMaxWidth().height(pillHeight.dp)
                         .graphicsLayer {
-                            val p = progress[MessageContextMotion.Channel.Content.ordinal].coerceIn(0f, 1f)
-                            alpha = p
-                            val blurPx = (3f * (1f - p)).dp.toPx()
-                            clip = blurPx > 0.01f
-                            renderEffect = if (blurPx > 0.01f) {
-                                createAnimatedBlurComposeRenderEffect(blurPx, android.graphics.Shader.TileMode.DECAL)
-                            } else null
+                            alpha = progress[MessageContextMotion.Channel.Content.ordinal].coerceIn(0f, 1f)
                         }
                         .horizontalScroll(rememberScrollState()).padding(horizontal = (10.12f * scale).dp),
                     horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
@@ -194,11 +188,6 @@ internal fun GlasmioMessageReactionBar(
                             val p = progress[MessageContextMotion.Channel.EmojiSize.ordinal]
                             scaleX = (.5f + .5f * p).coerceAtLeast(0f); scaleY = scaleX
                             alpha = progress[MessageContextMotion.Channel.EmojiAlpha.ordinal].coerceIn(0f, 1f)
-                            val blurPx = (3f * (1f - progress[MessageContextMotion.Channel.EmojiBlur.ordinal]).coerceIn(0f, 1f)).dp.toPx()
-                            clip = blurPx > 0.01f
-                            renderEffect = if (blurPx > 0.01f) {
-                                createAnimatedBlurComposeRenderEffect(blurPx, android.graphics.Shader.TileMode.DECAL)
-                            } else null
                         }
                         .then(if (onMoreReactions != null) Modifier.clickable(enabled = expanded, role = Role.Button, onClickLabel = "More reactions", onClick = onMoreReactions).semantics { contentDescription = "More reactions" } else Modifier),
                     contentAlignment = Alignment.Center,
@@ -378,7 +367,7 @@ private class ReactionBridgeBuilder {
         val dx = b.center.x - cx
         val dy = b.center.y - cy
         if (sqrt(dx * dx + dy * dy) > min(a.width, a.height) * .5f + min(b.width, b.height) * .5f + k * .25f) return null
-        val step = .75f
+        val step = 3.0f
         val bounds = Rect(clip.left - step, clip.top - step, clip.right + step, clip.bottom + step)
         val columns = ceil(bounds.width / step).toInt().coerceAtLeast(2)
         val rows = ceil(bounds.height / step).toInt().coerceAtLeast(2)

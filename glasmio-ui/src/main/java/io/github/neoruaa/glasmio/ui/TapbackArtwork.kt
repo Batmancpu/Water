@@ -34,13 +34,17 @@ internal fun tapbackArtworkResource(artwork: GlasmioMessageReactionArtwork): Int
     GlasmioMessageReactionArtwork.Question -> R.drawable.glasmio_tapback_question
 }
 
+private val TapbackDrawableCache = java.util.concurrent.ConcurrentHashMap<GlasmioMessageReactionArtwork, Drawable>(6)
+
 /** Drawable scheduling invalidates only drawing; it does not recompose the glass surface. */
 @Composable
 internal fun TapbackArtwork(artwork: GlasmioMessageReactionArtwork, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val drawable by produceState<Drawable?>(null, context, artwork) {
-        value = withContext(Dispatchers.IO) {
+    val drawable by produceState<Drawable?>(TapbackDrawableCache[artwork], context, artwork) {
+        value = TapbackDrawableCache[artwork] ?: withContext(Dispatchers.IO) {
             ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.resources, tapbackArtworkResource(artwork)))
+        }.also { decoded ->
+            TapbackDrawableCache[artwork] = decoded
         }
     }
     val invalidation = remember { mutableIntStateOf(0) }

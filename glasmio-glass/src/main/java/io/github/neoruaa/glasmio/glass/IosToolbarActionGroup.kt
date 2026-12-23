@@ -142,7 +142,9 @@ class GlasmioMenuAnchorState constructor() {
 
     @Synchronized
     fun prewarmShaders() {
-        if (isRuntimeShaderSupported() && shaderPrograms == null) shaderPrograms = LiquidMenuShaderPrograms()
+        if (isRuntimeShaderSupported() && shaderPrograms == null) {
+            shaderPrograms = SharedLiquidMenuShaderPrograms.get()
+        }
     }
     var portal by mutableStateOf<ToolbarMenuPortal?>(null)
         private set
@@ -478,8 +480,14 @@ class GlasmioMenuAnchorState constructor() {
         sourceUsesShadowLift = true
         sourceUsesInnerShadows = true
         acquiredBounds = null
+        shaderPrograms = null
         isAcquired = false
     }
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private val SharedLiquidMenuShaderPrograms = object : ThreadLocal<LiquidMenuShaderPrograms>() {
+    override fun initialValue(): LiquidMenuShaderPrograms = LiquidMenuShaderPrograms()
 }
 
 @Composable

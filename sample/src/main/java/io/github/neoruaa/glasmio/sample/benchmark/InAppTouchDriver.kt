@@ -168,17 +168,20 @@ internal object InAppTouchDriver {
         windowHeightPx: Float,
         visited: MutableSet<String>,
         onStage: (String) -> Unit,
+        skipIds: Set<String> = emptySet(),
+        stopAfterIds: Set<String> = emptySet(),
     ): Int {
         var events = 0
         val snapshot = BenchmarkTargetRegistry.snapshot()
         for (target in snapshot) {
-            if (target.id in visited) continue
+            if (target.id in visited || target.id in skipIds) continue
             val b = target.boundsInWindow
             if (b.bottom <= 80f || b.top >= windowHeightPx - 120f) continue
             onStage("Touch ${target.id}")
             events += exerciseTarget(target)
             visited.add(target.id)
             delay(150L)
+            if (target.id in stopAfterIds) break
         }
         return events
     }

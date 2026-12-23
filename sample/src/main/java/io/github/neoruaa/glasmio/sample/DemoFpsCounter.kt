@@ -44,14 +44,14 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier, sheet: Window? = null
             fps = 0
             lowFps = -1
             val active = AtomicBoolean(true)
-            val callbackThread = HandlerThread("Glasmio FPS").apply { start() }
-            val callbackHandler = Handler(callbackThread.looper)
+            val callbackHandler = SharedFpsHandler
             val display = window.decorView.display
             fun refreshPeriod(): Long {
                 val rate = display?.refreshRate?.takeIf { it.isFinite() && it > 0f } ?: 60f
                 return (1_000_000_000.0 / rate).roundToLong()
             }
             var framePeriod = refreshPeriod()
+            var lastRateCheckNs = System.nanoTime()
             // Both the listener and sampler run on this handler, keeping the ring thread-confined.
             val intervals = LongArray(2_400)
             val timestamps = LongArray(intervals.size)
@@ -60,6 +60,13 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier, sheet: Window? = null
             var frames = 0
             val listener = Window.OnFrameMetricsAvailableListener { _, metrics, droppedReports ->
                 if (active.get()) {
+                    if (silent) {
+                        val nowNs = System.nanoTime()
+                        if (nowNs - lastRateCheckNs >= 1_000_000_000L) {
+                            lastRateCheckNs = nowNs
+                            framePeriod = refreshPeriod()
+                        }
+                    }
                     // Dropped reports still represent rendered frames, not dropped frames.
                     FrameDiagnostics.observe(metrics, framePeriod, droppedReports, sheet != null)
                     if (silent) return@OnFrameMetricsAvailableListener
@@ -125,7 +132,6 @@ internal fun DemoFpsCounter(modifier: Modifier = Modifier, sheet: Window? = null
                 mainHandler.removeCallbacksAndMessages(null)
                 window.removeOnFrameMetricsAvailableListener(listener)
                 FrameDiagnostics.onWindowDetached()
-                callbackThread.quitSafely()
             }
         }
 
@@ -182,4 +188,9 @@ internal fun onePercentLowFps(durations: LongArray): Int {
     var slowTotal = 0.0
     for (index in durations.size - slowCount until durations.size) slowTotal += durations[index]
     return (1_000_000_000.0 * slowCount / slowTotal).roundToInt()
+}
+
+private val SharedFpsHandler: Handler by lazy {
+    val thread = HandlerThread("Glasmio FPS").apply { start() }
+    Handler(thread.looper)
 }

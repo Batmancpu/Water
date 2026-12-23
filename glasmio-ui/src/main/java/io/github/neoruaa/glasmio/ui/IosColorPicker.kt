@@ -295,8 +295,11 @@ fun GlasmioColorPicker(
                 )
                 val percentageStyle = IosTypography.headline.copy(fontFeatureSettings = "'tnum' 1")
                 val textMeasurer = rememberTextMeasurer()
-                val percentageWidth = with(LocalDensity.current) {
-                    textMeasurer.measure("100%", style = percentageStyle, maxLines = 1).size.width.toDp() + 28.dp
+                val density = LocalDensity.current
+                val percentageWidth = remember(percentageStyle, textMeasurer, density) {
+                    with(density) {
+                        textMeasurer.measure("100%", style = percentageStyle, maxLines = 1).size.width.toDp() + 28.dp
+                    }
                 }
                 Box(
                     Modifier
@@ -834,7 +837,10 @@ private val sharedSpectrum by lazy {
         val pixels = IntArray(side * side) { index ->
             val hue = hues[index / side]
             val (scale, bias) = shades[index % side]
-            Color(hue.red * scale + bias, hue.green * scale + bias, hue.blue * scale + bias).toArgb()
+            val r = ((hue.red * scale + bias).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+            val g = ((hue.green * scale + bias).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+            val b = ((hue.blue * scale + bias).coerceIn(0f, 1f) * 255f + 0.5f).toInt()
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
         }
         Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).asImageBitmap()
 }

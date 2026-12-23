@@ -34,7 +34,11 @@ internal class RuntimeShaderCacheImpl(
         if (previous != null && previous.source == string) return previous.shader
         val shared = pool()
         previous?.let { shared?.release(it.source, it.shader) }
-        val shader = shared?.acquire(string) ?: compile(string)
+        val shader = shared?.acquire(string)?.also {
+            SharedRuntimeShaderPool.poolHits.incrementAndGet()
+        } ?: compile(string).also {
+            SharedRuntimeShaderPool.poolMisses.incrementAndGet()
+        }
         runtimeShaders[key] = Entry(string, shader)
         revision++
         return shader
@@ -189,10 +193,14 @@ internal class RuntimeShaderPool(
 }
 
 /** One pool per thread: effect scopes record and reset on their owner's UI thread. */
-internal object SharedRuntimeShaderPool {
+@androidx.annotation.RestrictTo(androidx.annotation.RestrictTo.Scope.LIBRARY_GROUP)
+object SharedRuntimeShaderPool {
+    @JvmField val poolHits = java.util.concurrent.atomic.AtomicLong(0L)
+    @JvmField val poolMisses = java.util.concurrent.atomic.AtomicLong(0L)
+
     private val pools = object : ThreadLocal<RuntimeShaderPool>() {
         override fun initialValue(): RuntimeShaderPool = RuntimeShaderPool()
     }
 
-    fun current(): RuntimeShaderPool = pools.get()!!
+    internal fun current(): RuntimeShaderPool = pools.get()!!
 }

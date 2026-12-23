@@ -223,7 +223,7 @@ fun createProgressiveBackdropBlurRenderEffect(
         ?: ProgressiveBlurKernel.Full
 
     fun pass(source: String, extent: Float): android.graphics.RenderEffect {
-        val shader = android.graphics.RuntimeShader(source).apply {
+        val shader = obtainProgressiveBlurShader(source).apply {
             setFloatUniform("blurRadius", resolvedRadius)
             setFloatUniform("extent", extent)
             setFloatUniform("startIntensity", startIntensity)
@@ -237,6 +237,16 @@ fun createProgressiveBackdropBlurRenderEffect(
     val horizontal = pass(kernel.horizontal, size.width)
     val vertical = pass(kernel.vertical, size.height)
     return android.graphics.RenderEffect.createChainEffect(vertical, horizontal).asComposeRenderEffect()
+}
+
+private val ProgressiveBlurShaderCache = object : ThreadLocal<HashMap<String, android.graphics.RuntimeShader>>() {
+    override fun initialValue(): HashMap<String, android.graphics.RuntimeShader> = HashMap(8)
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun obtainProgressiveBlurShader(source: String): android.graphics.RuntimeShader {
+    val cache = ProgressiveBlurShaderCache.get()!!
+    return cache.getOrPut(source) { android.graphics.RuntimeShader(source) }
 }
 
 /** Compatibility entry point. A progressive blur preserves source colors and never adds tint. */

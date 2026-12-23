@@ -46,8 +46,33 @@ internal object FrameDiagnostics {
     // Stage tracking using integer IDs to avoid per-frame String allocations.
     private val stageNames = ArrayList<String>(64)
     private val stageIds = HashMap<String, Int>(64)
+    private const val STAGE_HISTORY = 256
+    private val stageHistoryTs = LongArray(STAGE_HISTORY)
+    private val stageHistoryId = IntArray(STAGE_HISTORY)
+    private var stageHistoryPos = 0
+    private var stageHistoryCount = 0
     @Volatile private var currentStageId: Int = 0
     @Volatile private var currentStageName: String? = null
+
+    private fun recordStageLocked(id: Int) {
+        currentStageId = id
+        val idx = stageHistoryPos % STAGE_HISTORY
+        stageHistoryTs[idx] = System.nanoTime()
+        stageHistoryId[idx] = id
+        stageHistoryPos++
+        if (stageHistoryCount < STAGE_HISTORY) stageHistoryCount++
+    }
+
+    private fun stageAtLocked(intendedVsyncNs: Long): Int {
+        if (intendedVsyncNs <= 0L || stageHistoryCount == 0) return currentStageId
+        val newest = stageHistoryPos - 1
+        val oldest = (stageHistoryPos - stageHistoryCount).coerceAtLeast(0)
+        for (i in newest downTo oldest) {
+            val idx = i % STAGE_HISTORY
+            if (stageHistoryTs[idx] <= intendedVsyncNs) return stageHistoryId[idx]
+        }
+        return currentStageId
+    }
 
     var stage: String?
         get() = currentStageName
@@ -55,7 +80,7 @@ internal object FrameDiagnostics {
             currentStageName = value
             val resolved = value ?: page
             synchronized(lock) {
-                currentStageId = getOrCreateStageIdLocked(resolved)
+                recordStageLocked(getOrCreateStageIdLocked(resolved))
             }
         }
 
@@ -66,7 +91,7 @@ internal object FrameDiagnostics {
             currentPageName = value
             if (currentStageName == null) {
                 synchronized(lock) {
-                    currentStageId = getOrCreateStageIdLocked(value)
+                    recordStageLocked(getOrCreateStageIdLocked(value))
                 }
             }
         }
@@ -77,6 +102,7 @@ internal object FrameDiagnostics {
     private val rawNanos = LongArray(CAPACITY)
     private val deadlineNanos = LongArray(CAPACITY)
     private val queueNanos = LongArray(CAPACITY)
+    private val vsyncDelayNanos = LongArray(CAPACITY)
     private val inputNanos = LongArray(CAPACITY)
     private val animNanos = LongArray(CAPACITY)
     private val syncNanos = LongArray(CAPACITY)
@@ -123,6 +149,8 @@ internal object FrameDiagnostics {
         val deadline = metrics.getMetric(FrameMetrics.DEADLINE)
         val isFirstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L
         val intendedVsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+        val vsyncTs = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
+        val vsyncDelay = if (intendedVsync > 0L && vsyncTs > intendedVsync) vsyncTs - intendedVsync else 0L
         val queue = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
         val input = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)
         val anim = metrics.getMetric(FrameMetrics.ANIMATION_DURATION)
@@ -134,7 +162,7 @@ internal object FrameDiagnostics {
         val draw = metrics.getMetric(FrameMetrics.DRAW_DURATION)
 
         synchronized(lock) {
-            val sid = currentStageId
+            val sid = stageAtLocked(intendedVsync)
             val key = (sid shl 1) or if (dialog) 1 else 0
             dropped += lost
             if (isFirstDraw) {
@@ -154,6 +182,7 @@ internal object FrameDiagnostics {
             rawNanos[index] = total
             deadlineNanos[index] = deadline
             queueNanos[index] = queue
+            vsyncDelayNanos[index] = vsyncDelay
             inputNanos[index] = input
             animNanos[index] = anim
             syncNanos[index] = sync
@@ -299,6 +328,7 @@ internal object FrameDiagnostics {
         val phaseArrays = arrayOf(
             "raw" to rawNanos,
             "deadline" to deadlineNanos,
+            "vsync_delay" to vsyncDelayNanos,
             "queue" to queueNanos,
             "input" to inputNanos,
             "anim" to animNanos,

@@ -903,10 +903,7 @@ fun GlasmioMenuSeparator(
     val color = LocalGlassColors.current.content.copy(alpha = 0.16f)
     Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         HorizontalDivider(
-            Modifier.padding(horizontal = horizontalInset).graphicsLayer {
-                blendMode = BlendMode.Luminosity
-                compositingStrategy = CompositingStrategy.Offscreen
-            },
+            Modifier.padding(horizontal = horizontalInset),
             thickness = 0.5.dp,
             color = color,
         )

@@ -230,11 +230,14 @@ fun GlasmioAlertDialog(
                             val measurer = rememberTextMeasurer()
                             val density = androidx.compose.ui.platform.LocalDensity.current
                             val available = (constraints.maxWidth - with(density) { 8.dp.roundToPx() } * (buttons.size - 1)) / buttons.size
+                            val padPx = with(density) { 24.dp.roundToPx() }
+                            val maxButtonWidth = remember(buttons, measurer, density) {
+                                buttons.maxOf {
+                                    measurer.measure(it.label, IosTypography.headline, softWrap = false).size.width + padPx
+                                }
+                            }
                             val stacked = buttonLayout == GlasmioAlertButtonLayout.Stacked ||
-                                buttonLayout == GlasmioAlertButtonLayout.Automatic && (buttons.size > 2 || buttons.any {
-                                    measurer.measure(it.label, IosTypography.headline, softWrap = false).size.width +
-                                        with(density) { 24.dp.roundToPx() } > available
-                                })
+                                buttonLayout == GlasmioAlertButtonLayout.Automatic && (buttons.size > 2 || maxButtonWidth > available)
                             when (stacked) {
                                 false -> {
                                     Row(
@@ -344,7 +347,7 @@ private fun AlertSurface(
     } else {
         emptyBackdrop()
     }
-    val alertShape = ContinuousRoundedRectangle(34.dp)
+    val alertShape = remember { ContinuousRoundedRectangle(34.dp) }
     val alertLensBackdrop = rememberLayerBackdrop()
     val pressProgress = remember(interactiveHighlight) {
         derivedStateOf { interactiveHighlight.pressProgress }

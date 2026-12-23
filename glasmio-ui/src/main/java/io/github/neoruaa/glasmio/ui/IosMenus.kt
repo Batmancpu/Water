@@ -154,12 +154,22 @@ internal val LocalMenuItemLongPressEnabled = compositionLocalOf { false }
 
 @Composable
 internal fun MenuLabel(text: String, style: MenuLabelStyle, color: Color, maxLines: Int = 1) {
+    if (style.strokeEm <= 0f) {
+        Text(
+            text,
+            style = style.textStyle,
+            color = color,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text,
         modifier = Modifier.drawWithContent {
             drawContent()
-            if (style.strokeEm > 0f) layout.value?.let { result ->
+            layout.value?.let { result ->
                 val width = result.layoutInput.style.fontSize.toPx() * style.strokeEm
                 drawText(result, color = color, drawStyle = Stroke(width = width, join = StrokeJoin.Round))
             }
@@ -584,11 +594,6 @@ fun GlasmioContextMenu(
             // outside the spring-sized menu to avoid exposing a menu-sized rectangle.
             .graphicsLayer {
                 alpha = if (morphMotion != null && (!morphMotion.initialized || !morphSourceAcquired || menuScreenOrigin == null)) 0f else menuAlpha.coerceIn(0f, 1f)
-                val blurPx = if (morphMotion == null && !popoverMotion) (8.dp * (1f - progress)).coerceAtLeast(0.dp).toPx() else 0f
-                clip = blurPx > 0.01f
-                renderEffect = if (blurPx > 0.01f) {
-                    createAnimatedBlurComposeRenderEffect(blurPx, android.graphics.Shader.TileMode.DECAL)
-                } else null
             },
     ) {
         Box(

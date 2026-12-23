@@ -103,19 +103,37 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         val memInfo = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
         appendLine(
             "pss_breakdown_kb dalvik=${memInfo.dalvikPss} native=${memInfo.nativePss} " +
+                "java_heap=${memInfo.getMemoryStat("summary.java-heap") ?: "na"} " +
+                "native_heap=${memInfo.getMemoryStat("summary.native-heap") ?: "na"} " +
                 "graphics=${memInfo.getMemoryStat("summary.graphics") ?: "na"} " +
                 "code=${memInfo.getMemoryStat("summary.code") ?: "na"} " +
-                "private_other=${memInfo.getMemoryStat("summary.private-other") ?: "na"}"
+                "stack=${memInfo.getMemoryStat("summary.stack") ?: "na"} " +
+                "private_other=${memInfo.getMemoryStat("summary.private-other") ?: "na"} " +
+                "system=${memInfo.getMemoryStat("summary.system") ?: "na"} " +
+                "total_pss=${memInfo.getMemoryStat("summary.total-pss") ?: "na"}"
         )
     }
     appendLine("java_heap_used_mb=${snapshot.javaHeapUsedMb}; java_heap_max_mb=${snapshot.javaHeapMaxMb}")
     appendLine("native_heap_used_mb=${snapshot.nativeHeapUsedMb}; native_heap_size_mb=${snapshot.nativeHeapSizeMb?.toString() ?: "unavailable"}")
     appendLine("process_cpu_ms=${snapshot.processCpuMs?.toString() ?: "unavailable"}; gc_count=${snapshot.gcCount}; gc_time_ms=${snapshot.gcTimeMs}")
     runCatching {
+        val allocBytes = android.os.Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: -1L
+        val freedBytes = android.os.Debug.getRuntimeStat("art.gc.bytes-freed")?.toLongOrNull() ?: -1L
+        if (allocBytes >= 0L) {
+            appendLine(
+                "art_alloc_mb=${"%.1f".format(Locale.ROOT, allocBytes / (1024f * 1024f))} " +
+                    "art_freed_mb=${"%.1f".format(Locale.ROOT, freedBytes / (1024f * 1024f))}"
+            )
+        }
+    }
+    runCatching {
         val allocs = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapsAllocated.get()
         val bytes = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.bitmapBytesAllocated.get()
         val skipped = io.github.neoruaa.glasmio.glass.LiquidMenuFieldTexture.uploadsSkipped.get()
+        val hits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolHits.get()
+        val misses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolMisses.get()
         appendLine("field_texture_allocs=$allocs field_texture_mb=${"%.1f".format(Locale.ROOT, bytes / (1024f * 1024f))} uploads_skipped=$skipped")
+        appendLine("shader_pool_hits=$hits shader_pool_misses=$misses")
     }
     appendLine("thermal_status=${snapshot.thermalStatus}")
     appendLine()

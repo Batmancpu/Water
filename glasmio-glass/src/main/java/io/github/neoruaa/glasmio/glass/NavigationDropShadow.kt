@@ -223,13 +223,27 @@ class NavigationDropShadowRenderer(
         if (nextKey == key && mask.hasDisplayList()) return
         if (!useNativeShader) {
             val outline = shape.createOutline(size, scope.layoutDirection, scope)
-            outlinePath = Path().apply {
-                when (outline) {
-                    is Outline.Rectangle -> addRect(outline.rect)
-                    is Outline.Rounded -> addRoundRect(outline.roundRect)
-                    is Outline.Generic -> addPath(outline.path)
+            val reused = outlinePath.apply { rewind() }
+            when (outline) {
+                is Outline.Rectangle -> reused.addRect(
+                    outline.rect.left, outline.rect.top, outline.rect.right, outline.rect.bottom,
+                    android.graphics.Path.Direction.CW,
+                )
+                is Outline.Rounded -> {
+                    val rr = outline.roundRect
+                    reused.addRoundRect(
+                        rr.left, rr.top, rr.right, rr.bottom,
+                        floatArrayOf(
+                            rr.topLeftCornerRadius.x, rr.topLeftCornerRadius.y,
+                            rr.topRightCornerRadius.x, rr.topRightCornerRadius.y,
+                            rr.bottomRightCornerRadius.x, rr.bottomRightCornerRadius.y,
+                            rr.bottomLeftCornerRadius.x, rr.bottomLeftCornerRadius.y,
+                        ),
+                        android.graphics.Path.Direction.CW,
+                    )
                 }
-            }.asAndroidPath()
+                is Outline.Generic -> reused.set(outline.path.asAndroidPath())
+            }
         }
         val bodyExtent = (shape as? NavigationGlassOutlineShape)?.bodyDimension(size, scope)
             ?: (shape.navigationOpticalDimension ?: size.minDimension) / scope.density
