@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import io.github.neoruaa.glasmio.core.glasmioObserveBounds
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -620,7 +621,8 @@ fun GlasmioCascadingMenu(
                                                     backdrop = childBackdrop,
                                                     iconTint = if (item.destructive) colors.destructive else if (useAccentIcons) colors.accent else colors.content,
                                                     disclosureDescription = collapsedDescription.takeIf { opensSubmenu },
-                                                    modifier = if (opensSubmenu) Modifier.onGloballyPositioned { rowCoordinates[0] = it } else Modifier,
+                                                    modifier = (if (opensSubmenu) Modifier.onGloballyPositioned { rowCoordinates[0] = it } else Modifier)
+                                                        .glasmioObserveBounds("SubMenuItem:${panelDepth + 1}:${item.title}"),
                                                     onClick = {
                                                         if (opensSubmenu) {
                                                             if (descendantPath.size != panelDepth || !childExpanded) return@CascadingRow
@@ -671,7 +673,7 @@ fun GlasmioCascadingMenu(
                                 labelStyle = headerLabelStyle,
                                 iconTint = if (action.destructive) colors.destructive else if (useAccentIcons) colors.accent else colors.content,
                                 enabled = action.enabled && parentInteractive,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).glasmioObserveBounds("MenuHeader:${action.title}"),
                                 onClick = { close(action.onClick) },
                             )
                         }
@@ -689,6 +691,7 @@ fun GlasmioCascadingMenu(
                 val rowHeight = itemHeights[index]
                 val iconTint = if (item.destructive) colors.destructive else if (useAccentIcons) colors.accent else colors.content
                 val rowModifier = Modifier.graphicsLayer { alpha = parentContentAlpha() }
+                    .glasmioObserveBounds("MenuItem:${item.title}")
                     .then(if (selectedIndex != null) Modifier.semantics { hideFromAccessibility() } else Modifier)
                 if (movedIndex == index) {
                     // Keep the original list geometry while the only copy of this row moves to the overlay.

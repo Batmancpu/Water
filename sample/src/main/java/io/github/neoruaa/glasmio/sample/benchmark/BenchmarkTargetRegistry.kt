@@ -77,6 +77,24 @@ internal object BenchmarkTargetRegistry {
         .filter { it.view != null }
         .sortedBy { it.order }
 
+    val boundsObserver = object : io.github.neoruaa.glasmio.core.GlasmioControlBoundsObserver {
+        override fun onPositioned(tag: String, boundsInWindow: Rect, rootView: View) {
+            if (!enabled) return
+            register(
+                id = tag,
+                bounds = boundsInWindow,
+                view = rootView,
+                action = BenchmarkAction.TAP,
+                order = 100,
+                isDialog = true,
+            )
+        }
+
+        override fun onDisposed(tag: String) {
+            unregister(tag)
+        }
+    }
+
     suspend fun awaitTarget(id: String, timeoutMs: Long = 4_000L): BenchmarkTarget? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

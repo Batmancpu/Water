@@ -46,6 +46,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioMessageContextMenu
 import io.github.neoruaa.glasmio.ui.GlasmioMessageReaction
 import io.github.neoruaa.glasmio.ui.GlasmioMessageReactionArtwork
 import io.github.neoruaa.glasmio.ui.MessageBubbleDefaults
+import io.github.neoruaa.glasmio.sample.benchmark.BenchmarkAction
+import io.github.neoruaa.glasmio.sample.benchmark.benchmarkTarget
 
 private data class DemoMessage(
     val id: Int,
@@ -136,6 +138,11 @@ internal fun MessageBubblesDemo(
             }
             DemoMessageRow(
                 message = message,
+                benchmarkId = when (index) {
+                    0 -> "Messages:Bubble0"
+                    1 -> "Messages:Bubble1"
+                    else -> null
+                },
                 showTail = showTail,
                 expanded = expandedId == message.id,
                 onExpandedChange = { expanded ->
@@ -163,7 +170,7 @@ internal fun MessageBubblesDemo(
                     customReactions.clear()
                     nextId = 7
                 },
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).benchmarkTarget("Messages:Reset", BenchmarkAction.TAP, 20),
             ) { Text("Reset Messages") }
         }
     }
@@ -198,6 +205,7 @@ internal fun MessageBubblesDemo(
 @Composable
 private fun DemoMessageRow(
     message: DemoMessage,
+    benchmarkId: String?,
     showTail: Boolean,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -228,6 +236,7 @@ private fun DemoMessageRow(
                 onMoreReactions = onMoreReactions,
                 selectedReaction = message.reaction,
                 shape = shape,
+                modifier = if (benchmarkId != null) Modifier.benchmarkTarget(benchmarkId, BenchmarkAction.LONG_PRESS, if (benchmarkId.endsWith("0")) 0 else 1) else Modifier,
                 anchor = {
                     GlasmioMessageBubble(
                         outgoing = message.outgoing,

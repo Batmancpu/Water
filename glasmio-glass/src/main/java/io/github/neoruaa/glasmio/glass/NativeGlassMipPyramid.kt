@@ -416,7 +416,7 @@ internal class SharedStaticMipPyramid : SharedBackdropMipCache {
         density: Density,
         layoutDirection: LayoutDirection,
     ): Boolean {
-        if (Build.VERSION.SDK_INT < 36 || !backdrop.staticContent) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !backdrop.staticContent) return false
         val sourceSize = backdrop.graphicsLayer.size
         if (sourceSize.width !in 1..4096 || sourceSize.height !in 1..4096) return false
         val targetLevels = maxOf(requiredLevels, 6)
@@ -835,7 +835,7 @@ internal class NativeGlassAtlasPasses(private val context: GraphicsContext) {
         val canReplayBase = privateCapture && directSource == null && inputEffects.isEmpty()
         val directContext = recordingScope?.recordingContext()
         val hardware = directContext?.hardware == true
-        val alignBacking = atlas.quarterAreaTiles && Build.VERSION.SDK_INT >= 36 && hardware
+        val alignBacking = atlas.quarterAreaTiles && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hardware
         val regions = if (sourceSupport != null && atlas.canPropagateSourceBounds && inputEffects.isEmpty())
             nativeMipSourceRegions(atlas.rects, sourceSupport) else null
         val regionChanged = regions != pyramidSourceRegions
@@ -1059,7 +1059,7 @@ internal class NativeGlassAtlasPasses(private val context: GraphicsContext) {
         optical.clip = true
         optical.compositingStrategy = CompositingStrategy.Offscreen
         optical.renderEffect = stage.composeEffect
-        val align = Build.VERSION.SDK_INT >= 36 && pyramidContext?.hardware == true
+        val align = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pyramidContext?.hardware == true
         val backing = opticalBacking.resolve(atlas.size, alignTo64 = align)
         if (optical.size != backing || opticalAtlasSize != atlas.size || opticalContext != pyramidContext ||
             pyramidContext?.hardware != true

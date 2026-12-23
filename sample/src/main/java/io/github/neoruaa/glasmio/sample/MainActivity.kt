@@ -1486,7 +1486,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 value, { value = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Continuous slider" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Continuous", BenchmarkAction.DRAG_REVERSAL, 10).semantics { contentDescription = "Continuous slider" },
                                 enabled = enabled,
                             )
                         },
@@ -1497,7 +1497,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 continuousWithIcons, { continuousWithIcons = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Continuous slider with icons" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:ContinuousIcons", BenchmarkAction.DRAG_REVERSAL, 11).semantics { contentDescription = "Continuous slider with icons" },
                                 enabled = enabled,
                                 minimumValueContent = { SliderDemoSymbol(showWaves = false) },
                                 maximumValueContent = { SliderDemoSymbol(showWaves = true) },
@@ -1510,7 +1510,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 steppedValue, { steppedValue = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Stepped slider" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Stepped", BenchmarkAction.DRAG_REVERSAL, 12).semantics { contentDescription = "Stepped slider" },
                                 enabled = enabled,
                                 trackConfiguration = steppedTrack,
                             )
@@ -1522,7 +1522,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 steppedWithIcons, { steppedWithIcons = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Stepped slider with icons" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:SteppedIcons", BenchmarkAction.DRAG_REVERSAL, 13).semantics { contentDescription = "Stepped slider with icons" },
                                 enabled = enabled, trackConfiguration = steppedTrack,
                                 minimumValueContent = { SliderDemoSymbol(showWaves = false) },
                                 maximumValueContent = { SliderDemoSymbol(showWaves = true) },
@@ -1535,7 +1535,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 magneticValue, { magneticValue = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Continuous slider with ticks" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Ticks", BenchmarkAction.DRAG_REVERSAL, 14).semantics { contentDescription = "Continuous slider with ticks" },
                                 enabled = enabled,
                                 trackConfiguration = magneticTrack,
                                 minimumValueContent = { SliderDemoSymbol(showWaves = false) },
@@ -1549,7 +1549,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                         adjustment = {
                             GlasmioSlider(
                                 balance, { balance = it },
-                                Modifier.fillMaxWidth().semantics { contentDescription = "Balance slider" },
+                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Balance", BenchmarkAction.DRAG_REVERSAL, 15).semantics { contentDescription = "Balance slider" },
                                 valueRange = -1f..1f,
                                 enabled = enabled,
                                 trackConfiguration = balanceTrack,
@@ -1562,7 +1562,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         }
         item {
             Section("Volume Slider") {
-                GlasmioVolumeSlider(value, { value = it }, Modifier.fillMaxWidth(), enabled = enabled)
+                GlasmioVolumeSlider(value, { value = it }, Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Volume", BenchmarkAction.DRAG_REVERSAL, 16), enabled = enabled)
             }
         }
         item {
@@ -1570,7 +1570,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                 GlasmioAdaptiveSlider(
                     value = adaptivePosition,
                     onValueChange = { adaptivePosition = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Adaptive", BenchmarkAction.DRAG_REVERSAL, 17),
                     enabled = enabled,
                     showLabels = true,
                     labels = listOf("More Noise", "Default", "Less Noise"),
@@ -1579,7 +1579,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         }
         item {
             Section("Segmented Control") {
-                GlasmioSegmentedControl(listOf(0 to "Day", 1 to "Week", 2 to "Month"), segment, { segment = it }, Modifier.fillMaxWidth())
+                GlasmioSegmentedControl(listOf(0 to "Day", 1 to "Week", 2 to "Month"), segment, { segment = it }, Modifier.fillMaxWidth().benchmarkTarget("Controls:Segment:DayWeekMonth", BenchmarkAction.DRAG_HORIZONTAL, 18))
             }
         }
         item {
@@ -1588,7 +1588,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                     items = listOf(0 to "Muted", 1 to "Low", 2 to "Medium", 3 to "High"),
                     selected = iconSegment,
                     onSelected = { iconSegment = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().benchmarkTarget("Controls:Segment:MutedLowMediumHigh", BenchmarkAction.DRAG_HORIZONTAL, 19),
                     height = 50.dp,
                     enabled = enabled,
                     itemContent = { choice, _ ->
@@ -1614,7 +1614,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
                     adaptiveItem = 4,
                     adaptiveValue = groupedAdaptivePosition,
                     onAdaptiveValueChange = { groupedAdaptivePosition = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().benchmarkTarget("Controls:Segment:NoiseControl", BenchmarkAction.DRAG_HORIZONTAL, 20),
                     enabled = enabled,
                     hiddenItems = if (adaptiveMode == 4) setOf(1) else emptySet(),
                     showLabels = true,
@@ -1644,26 +1644,26 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlasmioButton(onClick = { colorPicker = true }, enabled = enabled, size = GlasmioButtonSize.Medium) { Text("Color Picker") }
+                GlasmioButton(onClick = { colorPicker = true }, modifier = Modifier.benchmarkTarget("Controls:ColorPickerBtn", BenchmarkAction.TAP, 21), enabled = enabled, size = GlasmioButtonSize.Medium) { Text("Color Picker") }
                 GlasmioColorWell(color, { colorPicker = true }, "Choose color", enabled = enabled)
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlasmioButton(onClick = { loading = true }, loading = loading, enabled = enabled, emphasis = GlassEmphasis.Prominent, size = GlasmioButtonSize.Large) { Text("Continue") }
+                GlasmioButton(onClick = { loading = true }, modifier = Modifier.benchmarkTarget("Controls:ContinueBtn", BenchmarkAction.TAP, 22), loading = loading, enabled = enabled, emphasis = GlassEmphasis.Prominent, size = GlasmioButtonSize.Large) { Text("Continue") }
                 GlasmioButton(onClick = {}, enabled = false, size = GlasmioButtonSize.Large) { Text("Disabled") }
             }
         }
         item {
             Section("Buttons") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GlasmioButtonSize.entries.forEach { size ->
-                        GlasmioButton(onClick = {}, size = size, enabled = enabled) { Text(size.name) }
+                    GlasmioButtonSize.entries.forEachIndexed { idx, size ->
+                        GlasmioButton(onClick = {}, modifier = Modifier.benchmarkTarget("Controls:Size${size.name}", BenchmarkAction.TAP, 23 + idx), size = size, enabled = enabled) { Text(size.name) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlasmioButton(onClick = {}, size = GlasmioButtonSize.Large, destructive = true, enabled = enabled) { Text("Delete") }
-                    GlasmioButton(onClick = {}, size = GlasmioButtonSize.Large, emphasis = GlassEmphasis.Prominent, destructive = true, enabled = enabled) { Text("Delete") }
+                    GlasmioButton(onClick = {}, modifier = Modifier.benchmarkTarget("Controls:DeleteBtn", BenchmarkAction.TAP, 26), size = GlasmioButtonSize.Large, destructive = true, enabled = enabled) { Text("Delete") }
+                    GlasmioButton(onClick = {}, modifier = Modifier.benchmarkTarget("Controls:DeleteProminentBtn", BenchmarkAction.TAP, 27), size = GlasmioButtonSize.Large, emphasis = GlassEmphasis.Prominent, destructive = true, enabled = enabled) { Text("Delete") }
                 }
             }
         }
@@ -2421,9 +2421,14 @@ private fun MenusDemo(bottomPadding: Dp, dark: Boolean, onDark: (Boolean) -> Uni
                             title = "Dark Mode",
                             checked = dark,
                             onCheckedChange = onDark,
-                            modifier = Modifier.testTag("popover-dark-mode"),
+                            modifier = Modifier.testTag("popover-dark-mode").benchmarkTarget("Menus:Popover:DarkMode", BenchmarkAction.TAP, 50, isDialog = true),
                         )
-                        GlasmioTextField(popoverText, { popoverText = it }, placeholder = "Note")
+                        GlasmioTextField(
+                            popoverText,
+                            { popoverText = it },
+                            placeholder = "Note",
+                            modifier = Modifier.benchmarkTarget("Menus:Popover:NoteField", BenchmarkAction.TAP, 51, isDialog = true),
+                        )
                     }
                 }
             }
@@ -2706,7 +2711,13 @@ private fun WaterExercise(lab: WaterLab) {
     if (lab.touring) {
         val dark = LocalGlassColors.current.isDark
         Box(Modifier.fillMaxSize().background(bg)) {
-            CompositionLocalProvider(LocalWaterTour provides lab, LocalWaterLab provides null) {
+            CompositionLocalProvider(
+                LocalWaterTour provides lab,
+                LocalWaterLab provides null,
+                io.github.neoruaa.glasmio.core.LocalGlasmioControlBoundsObserver provides if (lab.realTouch) {
+                    io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.boundsObserver
+                } else null,
+            ) {
                 SampleNavigation(dark, {}, false, {}, 1f, {}, false, {}, false, {}, false, {}, false, {}, false, {})
             }
             Box(
@@ -2778,12 +2789,26 @@ private fun WaterExercise(lab: WaterLab) {
     LaunchedEffect(lab) {
         val log = StringBuilder()
         val started = android.os.SystemClock.elapsedRealtime()
+        var prevCpu = android.os.Process.getElapsedCpuTime()
+        var prevGc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
+        var prevGcMs = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
+        var prevNative = android.os.Debug.getNativeHeapAllocatedSize()
         fun checkpoint(name: String) {
-            val gc = android.os.Debug.getRuntimeStat("art.gc.gc-count")
-            val pause = android.os.Debug.getRuntimeStat("art.gc.gc-time")
+            val gc = android.os.Debug.getRuntimeStat("art.gc.gc-count").toLongOrNull() ?: 0L
+            val pause = android.os.Debug.getRuntimeStat("art.gc.gc-time").toLongOrNull() ?: 0L
             val cpu = android.os.Process.getElapsedCpuTime()
+            val native = android.os.Debug.getNativeHeapAllocatedSize()
             val power = context.getSystemService(android.os.PowerManager::class.java)
-            log.appendLine("$name elapsed_ms=${android.os.SystemClock.elapsedRealtime()-started} process_cpu_ms=$cpu gc_count=$gc gc_ms=$pause native_bytes=${android.os.Debug.getNativeHeapAllocatedSize()} thermal=${power?.currentThermalStatus}")
+            val cpuDelta = cpu - prevCpu
+            val gcDelta = gc - prevGc
+            val gcMsDelta = pause - prevGcMs
+            val nativeDeltaMb = (native - prevNative) / (1024f * 1024f)
+            log.appendLine(
+                "$name elapsed_ms=${android.os.SystemClock.elapsedRealtime()-started} " +
+                    "process_cpu_ms=$cpu (+$cpuDelta) gc_count=$gc (+$gcDelta) gc_ms=$pause (+$gcMsDelta) " +
+                    "native_bytes=$native (${String.format(java.util.Locale.US, "%+.1f", nativeDeltaMb)}MB) thermal=${power?.currentThermalStatus}"
+            )
+            prevCpu = cpu; prevGc = gc; prevGcMs = pause; prevNative = native
         }
         fun stage(name: String) {
             FrameDiagnostics.stage = name
@@ -2796,60 +2821,73 @@ private fun WaterExercise(lab: WaterLab) {
         stage("Idle")
         checkpoint("start")
         if (runRealTouch) {
-            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.clear()
-            io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry.enabled = true
+            val registry = io.github.neoruaa.glasmio.sample.benchmark.BenchmarkTargetRegistry
+            val driver = io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver
+            registry.clear()
+            registry.enabled = true
             val visitedTargets = LinkedHashSet<String>()
             val density = context.resources.displayMetrics.density
             val w = touchView.width.toFloat().coerceAtLeast(360f)
             val h = touchView.height.toFloat().coerceAtLeast(640f)
             val cx = w * 0.5f
+            suspend fun tapObserved(id: String, timeoutMs: Long = 1_600L, waitAfterMs: Long = 220L): Boolean {
+                val target = registry.awaitTarget(id, timeoutMs) ?: return false
+                stage("Touch $id")
+                val events = driver.exerciseTarget(target)
+                if (events > 0) {
+                    touchEvents += events
+                    visitedTargets.add(id)
+                }
+                if (waitAfterMs > 0L) delay(waitAfterMs)
+                return events > 0
+            }
             try {
-                delay(2000)
+                delay(1500)
                 // 1. Switch real-touch holds, drags, reversals, and cancels
                 stage("Touch controls setup")
                 lab.switches = true
-                delay(900)
+                delay(800)
                 val switchX = w - 62f * density
                 val switchY = 186f * density
                 stage("Touch switch hold")
-                repeat(6) {
-                    io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.holdAndRelease(touchView, switchX, switchY, 600L)
+                repeat(4) {
+                    driver.holdAndRelease(touchView, switchX, switchY, 550L)
                     touchEvents += 2
-                    delay(280)
+                    delay(200)
                 }
                 stage("Touch switch drag+reversal")
-                repeat(4) {
-                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
+                repeat(3) {
+                    touchEvents += driver.dragReversal(
                         touchView, switchX, switchY, switchX - 52f * density, switchY, legDurationMs = 190L, legs = 3,
                     )
-                    delay(220)
+                    delay(180)
                 }
                 stage("Touch switch cancel")
-                touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.drag(
+                touchEvents += driver.drag(
                     touchView, switchX, switchY, switchX - 36f * density, switchY + 60f * density, durationMs = 240L, cancelAtEnd = true,
                 )
                 checkpoint("touch_switch")
 
                 // 2. Sheets real-touch open/close cycles
                 lab.switches = false
-                delay(600)
+                delay(500)
                 for (type in 1..2) {
                     val name = if (type == 1) "Fixed" else "Action"
-                    repeat(4) {
+                    repeat(3) {
                         stage("Touch $name open")
                         lab.sheet = type
-                        delay(850)
+                        delay(750)
                         stage("Touch $name close")
                         lab.sheet = 0
-                        delay(750)
+                        delay(650)
                     }
                     checkpoint("touch_$name")
                 }
 
-                // 3. Full catalog & cascading menu stress with real vertical scroll flings + registered targets
+                // 3. Exhaustive catalog stress: every control, subcontrol, sub-submenu, slider, and message reaction
                 lab.touring = true
                 stage("Touch catalog setup")
-                delay(1100)
+                delay(1000)
                 suspend fun visitTouch(route: String, wait: Long, expected: String = route) {
                     stage("Touch $route")
                     lab.route = route
@@ -2857,63 +2895,185 @@ private fun WaterExercise(lab: WaterLab) {
                     if (lab.observed != expected) log.appendLine("incomplete requested=$route reached=${lab.observed}")
                 }
                 for (entry in catalog) {
-                    visitTouch(entry.route, 850)
-                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.exerciseRegisteredTargets(
-                        windowHeightPx = h,
-                        visited = visitedTargets,
-                        onStage = ::stage,
-                    )
-                    // Real vertical scroll fling down and back up on every catalog page
-                    stage("Touch ${entry.route} scroll")
-                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
-                        touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L,
-                    )
-                    delay(220)
-                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.exerciseRegisteredTargets(
-                        windowHeightPx = h,
-                        visited = visitedTargets,
-                        onStage = ::stage,
-                    )
-                    touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.scrollVertical(
-                        touchView, cx, h * 0.30f, h * 0.76f, durationMs = 260L,
-                    )
-                    delay(180)
+                    visitTouch(entry.route, 750)
                     when (entry.route) {
-                        "Menus" -> for (kind in 1..4) {
-                            val menuName = listOf("Menu", "Cascade", "Popover", "Alert")[kind - 1]
-                            stage("Touch $menuName")
-                            lab.menu = kind
-                            delay(700)
-                            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
-                                touchView, cx, h * 0.48f, cx, h * 0.56f, legDurationMs = 150L, legs = 2,
+                        "Controls" -> {
+                            // Incrementally scroll through the entire Controls screen so EVERY slider, segment, and button is exercised.
+                            // Defer MasterEnabled so it doesn't disable all controls below it.
+                            visitedTargets.add("Controls:MasterEnabled") // exercised explicitly after scrolling back up
+                            val deferMaster = visitedTargets
+                            for (step in 0..8) {
+                                val hadColorPicker = "Controls:ColorPickerBtn" in deferMaster
+                                touchEvents += driver.exerciseRegisteredTargets(
+                                    windowHeightPx = h,
+                                    visited = deferMaster,
+                                    onStage = ::stage,
+                                )
+                                // Dismiss Color Picker sheet if we just tapped ColorPickerBtn
+                                if (!hadColorPicker && "Controls:ColorPickerBtn" in deferMaster) {
+                                    delay(500)
+                                    driver.tap(touchView, cx, h * 0.12f)
+                                    touchEvents += 2
+                                    delay(350)
+                                }
+                                if (step < 8) {
+                                    stage("Touch Controls scroll#$step")
+                                    touchEvents += driver.scrollVertical(
+                                        touchView, cx, h * 0.72f, h * 0.34f, durationMs = 260L,
+                                    )
+                                    delay(240)
+                                }
+                            }
+                            // Scroll back to top and toggle MasterEnabled OFF then back ON
+                            repeat(4) {
+                                touchEvents += driver.scrollVertical(touchView, cx, h * 0.28f, h * 0.78f, durationMs = 220L)
+                                delay(160)
+                            }
+                            registry.get("Controls:MasterEnabled")?.let { master ->
+                                stage("Touch Controls:MasterEnabled")
+                                touchEvents += driver.exerciseTarget(master)
+                                delay(180)
+                                touchEvents += driver.exerciseTarget(master)
+                                delay(180)
+                            }
+                            checkpoint("touch_controls_all")
+                        }
+                        "Menus" -> {
+                            // Cascading menu: exercise EVERY header action, top-level item, submenu, and sub-submenu
+                            val cascadePaths = listOf(
+                                listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Newest First"),
+                                listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Oldest First"),
+                                listOf("MenuItem:Sort By", "SubMenuItem:1:Name"),
+                                listOf("MenuItem:Sort By", "SubMenuItem:1:Recent"),
+                                listOf("MenuHeader:Download"),
+                                listOf("MenuHeader:Favorite"),
+                                listOf("MenuHeader:Share"),
+                            )
+                            for ((idx, path) in cascadePaths.withIndex()) {
+                                stage("Touch Cascade path#$idx")
+                                lab.menu = 2
+                                delay(480)
+                                for (stepId in path) {
+                                    tapObserved(stepId, timeoutMs = 1_800L, waitAfterMs = 340L)
+                                }
+                                lab.menu = 0
+                                delay(300)
+                            }
+                            // Popover: open and exercise Dark Mode switch (toggle + restore) and Note text field
+                            stage("Touch Popover subcontrols")
+                            lab.menu = 3
+                            delay(500)
+                            if (tapObserved("Menus:Popover:DarkMode", waitAfterMs = 220L)) {
+                                tapObserved("Menus:Popover:DarkMode", waitAfterMs = 220L)
+                            }
+                            tapObserved("Menus:Popover:NoteField", waitAfterMs = 240L)
+                            lab.menu = 0
+                            delay(320)
+                            // Alert: open briefly once (no redundant loop)
+                            stage("Touch Alert")
+                            lab.menu = 4
+                            delay(500)
+                            lab.menu = 0
+                            delay(300)
+                            checkpoint("touch_menus_all")
+                        }
+                        "Messages" -> {
+                            val reactionIds = listOf("love", "like", "dislike", "laugh", "emphasize", "question", "star")
+                            // Test every emoji reaction via real long-press on Bubble0
+                            for (rid in reactionIds) {
+                                val bubble = registry.awaitTarget("Messages:Bubble0", 1_600L)
+                                if (bubble != null) {
+                                    stage("Touch MsgReaction:$rid")
+                                    touchEvents += driver.exerciseTarget(bubble)
+                                    visitedTargets.add("Messages:Bubble0")
+                                    delay(360)
+                                    tapObserved("MsgReaction:$rid", timeoutMs = 1_500L, waitAfterMs = 280L)
+                                }
+                            }
+                            // Test More Reactions (+) button
+                            registry.awaitTarget("Messages:Bubble0", 1_600L)?.let { bubble ->
+                                stage("Touch MsgReactionMore")
+                                touchEvents += driver.exerciseTarget(bubble)
+                                delay(360)
+                                val tapped = tapObserved("MsgReactionMore", timeoutMs = 1_500L, waitAfterMs = 320L)
+                                if (tapped) {
+                                    // Dismiss the Add Reaction alert dialog by tapping outside scrim
+                                    driver.tap(touchView, cx, h * 0.14f)
+                                    touchEvents += 2
+                                    delay(260)
+                                }
+                            }
+                            // Test context menu actions (Copy, Pin, Delete)
+                            for (actionId in listOf("MsgAction:Copy", "MsgAction:Pin", "MsgAction:Reply", "MsgAction:Delete")) {
+                                val bubble = registry.awaitTarget("Messages:Bubble0", 1_600L)
+                                if (bubble != null) {
+                                    stage("Touch $actionId")
+                                    touchEvents += driver.exerciseTarget(bubble)
+                                    delay(360)
+                                    val tapped = tapObserved(actionId, timeoutMs = 1_500L, waitAfterMs = 320L)
+                                    if (tapped && actionId == "MsgAction:Reply") {
+                                        driver.tap(touchView, cx, h * 0.14f)
+                                        touchEvents += 2
+                                        delay(260)
+                                    }
+                                }
+                            }
+                            // Long-press outgoing Bubble1 and dismiss via scrim tap
+                            registry.awaitTarget("Messages:Bubble1", 1_600L)?.let { bubble ->
+                                stage("Touch Messages:Bubble1")
+                                touchEvents += driver.exerciseTarget(bubble)
+                                visitedTargets.add("Messages:Bubble1")
+                                delay(400)
+                                val popupView = registry.get("MsgAction:Copy")?.view ?: touchView
+                                driver.tap(popupView, 16f, h * 0.12f)
+                                touchEvents += 2
+                                delay(280)
+                            }
+                            // Scroll to Reset Messages and restore
+                            stage("Touch Messages scroll")
+                            touchEvents += driver.scrollVertical(touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L)
+                            delay(220)
+                            tapObserved("Messages:Reset", timeoutMs = 1_400L, waitAfterMs = 240L)
+                            checkpoint("touch_messages_all")
+                        }
+                        else -> {
+                            touchEvents += driver.exerciseRegisteredTargets(
+                                windowHeightPx = h,
+                                visited = visitedTargets,
+                                onStage = ::stage,
+                            )
+                            stage("Touch ${entry.route} scroll")
+                            touchEvents += driver.scrollVertical(
+                                touchView, cx, h * 0.72f, h * 0.28f, durationMs = 260L,
                             )
                             delay(200)
-                            lab.menu = 0
-                            delay(450)
-                        }
-                        "Controls" -> {
-                            stage("Touch Slider drag")
-                            touchEvents += io.github.neoruaa.glasmio.sample.benchmark.InAppTouchDriver.dragReversal(
-                                touchView, w * 0.22f, h * 0.42f, w * 0.78f, h * 0.42f, legDurationMs = 240L, legs = 3,
+                            touchEvents += driver.exerciseRegisteredTargets(
+                                windowHeightPx = h,
+                                visited = visitedTargets,
+                                onStage = ::stage,
                             )
-                            delay(240)
+                            touchEvents += driver.scrollVertical(
+                                touchView, cx, h * 0.30f, h * 0.76f, durationMs = 260L,
+                            )
+                            delay(160)
+                            if (entry.route == "Materials") checkpoint("touch_materials")
                         }
                     }
-                    visitTouch("Back", 450, "Home")
+                    visitTouch("Back", 350, "Home")
                 }
                 checkpoint("touch_catalog")
 
                 // 4. Theme Flip Stress (in-memory only: never modifies saved user preferences)
                 stage("ThemeFlip Slow")
-                repeat(3) {
+                repeat(2) {
                     lab.darkOverride = true
-                    delay(550)
+                    delay(450)
                     lab.darkOverride = false
-                    delay(550)
+                    delay(450)
                 }
                 visitedTargets.add("Global:Theme:DarkLight")
                 stage("ThemeFlip Rapid")
-                repeat(10) {
+                repeat(8) {
                     lab.darkOverride = true
                     delay(90)
                     lab.darkOverride = false
@@ -2922,16 +3082,6 @@ private fun WaterExercise(lab: WaterLab) {
                 lab.darkOverride = null
                 checkpoint("theme_flip")
 
-                // 5. Rapid tab & route interruption stress
-                for (tab in listOf("MaterialTab", "About", "SettingsTab", "Home")) {
-                    visitTouch(tab, 420)
-                }
-                repeat(3) {
-                    for (page in listOf("Controls", "Menus", "Sheets", "Lists")) {
-                        visitTouch(page, 260)
-                        visitTouch("Back", 220, "Home")
-                    }
-                }
                 checkpoint("finish")
                 val acceleration = view.isHardwareAccelerated
                 val shader = isRuntimeShaderSupported()

@@ -736,7 +736,7 @@ private class DrawBackdropNode(
                 if (mipAtlas != null && mipAtlas.quarterAreaTiles && producerEffects.isEmpty() &&
                     source == null && onDrawBackdrop === DefaultOnDrawBackdrop &&
                     effectScope.auxiliaryBackdrop == null && effectScope.samplingScale == 0.5f &&
-                    android.os.Build.VERSION.SDK_INT >= 36 && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && drawContext.canvas.nativeCanvas.isHardwareAccelerated
                 ) {
                     val staticBackdrop = (backdrop as? LayerBackdrop)?.takeIf { it.staticContent }
                     val coords = layoutCoordinates
@@ -901,7 +901,7 @@ private class DrawBackdropNode(
         effectScope.nativeGlassHeadroom = headroom
         val rawScale = samplingScale(size, this)
         val staticBackdrop = (backdrop as? LayerBackdrop)?.takeIf {
-            it.staticContent && android.os.Build.VERSION.SDK_INT >= 36 &&
+            it.staticContent && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                 onDrawBackdrop === DefaultOnDrawBackdrop &&
                 drawContext.canvas.nativeCanvas.isHardwareAccelerated
         }

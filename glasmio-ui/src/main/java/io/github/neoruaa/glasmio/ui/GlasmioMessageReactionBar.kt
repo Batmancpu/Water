@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import io.github.neoruaa.glasmio.core.glasmioObserveBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -161,6 +162,7 @@ internal fun GlasmioMessageReactionBar(
                         val isSelected = reaction.id == selectedReaction
                         Box(
                             Modifier.size((44f * scale).dp).clip(CircleShape)
+                                .glasmioObserveBounds("MsgReaction:${reaction.id}")
                                 .background(if (isSelected) colors.accent.copy(alpha = .2f) else Color.Transparent)
                                 .semantics { contentDescription = reaction.label; selected = isSelected }
                                 .clickable(enabled = expanded, role = Role.Button) { onReaction(reaction) },
@@ -187,6 +189,7 @@ internal fun GlasmioMessageReactionBar(
                 Box(
                     Modifier.offset { IntOffset(with(density) { (geometry.emoji.x - 22f).dp.roundToPx() }, with(density) { (geometry.emoji.y - 22f).dp.roundToPx() }) }
                         .size(44.dp).clip(CircleShape)
+                        .glasmioObserveBounds("MsgReactionMore")
                         .graphicsLayer {
                             val p = progress[MessageContextMotion.Channel.EmojiSize.ordinal]
                             scaleX = (.5f + .5f * p).coerceAtLeast(0f); scaleY = scaleX

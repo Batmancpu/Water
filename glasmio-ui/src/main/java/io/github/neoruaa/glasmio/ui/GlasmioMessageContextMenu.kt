@@ -32,6 +32,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.github.neoruaa.glasmio.core.glasmioSafeDrawing
 import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.core.glasmioObserveBounds
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.SyncOverlayWindowDynamicRange
@@ -230,6 +231,7 @@ fun GlasmioMessageContextMenu(
                                             destructive = action.destructive,
                                             enabled = action.enabled,
                                             backdrop = childBackdrop,
+                                            modifier = Modifier.glasmioObserveBounds("MsgAction:${action.title}"),
                                             onClick = { close(action.onClick) },
                                         )
                                     }
