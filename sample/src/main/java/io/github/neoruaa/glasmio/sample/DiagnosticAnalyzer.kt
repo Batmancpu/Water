@@ -1,0 +1,158 @@
+package io.github.neoruaa.glasmio.sample
+
+import java.util.Locale
+
+internal enum class BudgetGrade { PASS, WARN, FAIL }
+
+internal data class BudgetVerdict(
+    val name: String,
+    val lateCount: Int,
+    val sampleCount: Int,
+    val sumOverrunMs: Float,
+    val p95Ms: Float,
+    val p99Ms: Float,
+    val maxRawMs: Float,
+    val cmdMaxMs: Float = 0f,
+    val gpuMaxMs: Float = 0f,
+    val vsyncMaxMs: Float = 0f,
+    val overrunGePeriod: Int = 0,
+    val maxStreak: Int = 0,
+    val grade: BudgetGrade,
+)
+
+internal data class LeakAnalysis(
+    val cascadeNativeSlopeMbPerOpen: Float? = null,
+    val cascadeShpoolMissesAfterFirst: Long? = null,
+    val gcReclaimRatio: Float? = null,
+    val windowBalance: Int = 0,
+    val flags: List<String> = emptyList(),
+)
+
+internal object DiagnosticAnalyzer {
+    const val PERIOD_60HZ_MS = 16.67f
+
+    fun gradeGroup(
+        p95Ms: Float,
+        sumOverrunMs: Float,
+        maxRawMs: Float,
+        overrunGePeriod: Int,
+        maxStreak: Int,
+        periodMs: Float = PERIOD_60HZ_MS,
+    ): BudgetGrade = when {
+        p95Ms > periodMs * 2f || sumOverrunMs > 150f || maxRawMs > 200f -> BudgetGrade.FAIL
+        p95Ms <= periodMs && overrunGePeriod == 0 && maxStreak <= 1 -> BudgetGrade.PASS
+        else -> BudgetGrade.WARN
+    }
+
+    fun analyzeLeaks(
+        cascadeNativeSlopeMbPerOpen: Float?,
+        cascadeShpoolMissesAfterFirst: Long?,
+        gcReclaimRatio: Float?,
+        windowBalance: Int,
+        artAllocMb: Float? = null,
+        maxCmdMs: Float? = null,
+    ): LeakAnalysis {
+        val flags = ArrayList<String>()
+        if (cascadeNativeSlopeMbPerOpen != null && cascadeNativeSlopeMbPerOpen > 4.0f) {
+            flags += "FLAG:NATIVE_LEAK_LINEAR"
+        }
+        if (cascadeShpoolMissesAfterFirst != null && cascadeShpoolMissesAfterFirst > 0L) {
+            flags += "FLAG:SHADER_MISS_ON_REPEAT"
+        }
+        if (maxCmdMs != null && maxCmdMs > 100f) {
+            flags += "FLAG:COLD_CMD_STALL>100ms"
+        }
+        if (artAllocMb != null && artAllocMb > 250f) {
+            flags += "FLAG:ART_CHURN>250MB"
+        }
+        return LeakAnalysis(
+            cascadeNativeSlopeMbPerOpen = cascadeNativeSlopeMbPerOpen,
+            cascadeShpoolMissesAfterFirst = cascadeShpoolMissesAfterFirst,
+            gcReclaimRatio = gcReclaimRatio,
+            windowBalance = windowBalance,
+            flags = flags,
+        )
+    }
+
+    fun overallVerdict(snapshot: DiagnosticSnapshot): BudgetGrade {
+        val leak = snapshot.leakAnalysis
+        if (leak.flags.contains("FLAG:NATIVE_LEAK_LINEAR") ||
+            (leak.cascadeShpoolMissesAfterFirst ?: 0L) > 2L ||
+            snapshot.verdicts.any { it.grade == BudgetGrade.FAIL }
+        ) {
+            return BudgetGrade.FAIL
+        }
+        val missPct = snapshot.framePerformance.deadlineMissPercent ?: 0f
+        if (missPct > 12f || snapshot.verdicts.any { it.grade == BudgetGrade.WARN }) {
+            return BudgetGrade.WARN
+        }
+        return BudgetGrade.PASS
+    }
+
+    fun formatAiDigest(snapshot: DiagnosticSnapshot): String = buildString {
+        val frames = snapshot.framePerformance
+        val verdict = overallVerdict(snapshot)
+        appendLine("=== AI DIGEST (paste this block first) ===")
+        appendLine(
+            "app=Water v${snapshot.versionName} (${snapshot.versionCode}) " +
+                "build_type=${snapshot.buildType} api=${snapshot.apiLevel} " +
+                "soc=${snapshot.socModel} hz=${snapshot.refreshRateHz?.let { "%.1f".format(Locale.ROOT, it) } ?: "na"}",
+        )
+        appendLine("VERDICT=$verdict")
+        appendLine(
+            "frames=${frames.sampleCount} " +
+                "miss_pct=${frames.deadlineMissPercent?.let { "%.2f".format(Locale.ROOT, it) } ?: "na"}% " +
+                "p50/p95/p99=${fmt(frames.p50Ms)}/${fmt(frames.p95Ms)}/${fmt(frames.p99Ms)} " +
+                "overrun_p95/max=${fmt(frames.overrunP95Ms)}/${fmt(frames.overrunMaxMs)} " +
+                "longest_streak=${frames.longestLateStreak} first_draws=${frames.firstDrawCount}",
+        )
+        val pssEndMb = snapshot.processPssKb / 1024f
+        val shPoolRate = hitRate(snapshot.shaderPoolHits, snapshot.shaderPoolMisses)
+        val shAuxRate = hitRate(snapshot.shaderAuxHits, snapshot.shaderAuxMisses)
+        val threads = snapshot.procSelf.statusKb["Threads"] ?: -1L
+        appendLine(
+            "pss_end=${"%.1f".format(Locale.ROOT, pssEndMb)}MB " +
+                "end_native=${snapshot.nativeHeapUsedMb}MB " +
+                "gfx=${snapshot.graphicsPssKb?.let { "${it / 1024}MB" } ?: "na"} " +
+                "shpool=${snapshot.shaderPoolHits}/${snapshot.shaderPoolMisses}($shPoolRate) " +
+                "shaux=${snapshot.shaderAuxHits}/${snapshot.shaderAuxMisses}($shAuxRate) " +
+                "field=${snapshot.fieldTextureAllocs}(${"%.1f".format(Locale.ROOT, snapshot.fieldTextureBytes / (1024f * 1024f))}MB) " +
+                "fd=${snapshot.procSelf.openFdCount} threads=$threads",
+        )
+        val leak = snapshot.leakAnalysis
+        appendLine(
+            "leak slope_mb_per_open=${fmt(leak.cascadeNativeSlopeMbPerOpen)} " +
+                "shpool_misses_after_first=${leak.cascadeShpoolMissesAfterFirst ?: "na"} " +
+                "gc_reclaim=${fmt(leak.gcReclaimRatio)} " +
+                "win_bal=${leak.windowBalance}",
+        )
+        if (snapshot.verdicts.isNotEmpty()) {
+            appendLine("top_worst:")
+            snapshot.verdicts.sortedByDescending { it.sumOverrunMs }.take(5).forEach { v ->
+                appendLine(
+                    "  ${v.name} late=${v.lateCount}/${v.sampleCount} " +
+                        "sum=${"%.1f".format(Locale.ROOT, v.sumOverrunMs)}ms " +
+                        "p95=${"%.2f".format(Locale.ROOT, v.p95Ms)}ms " +
+                        "p99=${"%.2f".format(Locale.ROOT, v.p99Ms)}ms " +
+                        "cmd_max=${"%.1f".format(Locale.ROOT, v.cmdMaxMs)}ms " +
+                        "gpu_max=${"%.1f".format(Locale.ROOT, v.gpuMaxMs)}ms " +
+                        "vsync_max=${"%.1f".format(Locale.ROOT, v.vsyncMaxMs)}ms [${v.grade}]",
+                )
+            }
+        }
+        snapshot.baselineDiff?.let { diff ->
+            appendLine("baseline_diff vs ${diff.baselineVersion}: ${diff.summaryLine}")
+        }
+        if (leak.flags.isNotEmpty()) {
+            appendLine("flags=${leak.flags.joinToString(",")}")
+        }
+        appendLine("=== END AI DIGEST ===")
+    }
+
+    private fun fmt(v: Float?): String = v?.let { "%.2f".format(Locale.ROOT, it) } ?: "na"
+
+    private fun hitRate(hits: Long, misses: Long): String {
+        val total = hits + misses
+        return if (total <= 0L) "na" else "${"%.0f".format(Locale.ROOT, hits * 100f / total)}%"
+    }
+}

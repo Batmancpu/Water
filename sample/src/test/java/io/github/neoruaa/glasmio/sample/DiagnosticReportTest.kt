@@ -6,6 +6,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticReportTest {
+    private fun baseSnapshot(
+        leakAnalysis: LeakAnalysis = LeakAnalysis(),
+        verdicts: List<BudgetVerdict> = emptyList(),
+        baselineDiff: BaselineDiff? = null,
+    ) = DiagnosticSnapshot(
+        packageName = "io.github.neoruaa.glasmio.sample",
+        versionName = "0.2.126",
+        versionCode = 126,
+        manufacturer = "OPPO",
+        model = "CPH2531",
+        androidRelease = "15",
+        apiLevel = 35,
+        abis = "arm64-v8a",
+        widthPx = 1080,
+        heightPx = 2412,
+        densityDpi = 480,
+        density = 3f,
+        fontScale = 1f,
+        refreshRateHz = 60f,
+        runtimeShaderPlatformEligible = true,
+        memoryClassMb = 384,
+        largeMemoryClassMb = 768,
+        systemAvailableMb = 2048,
+        systemLowMemory = false,
+        processPssKb = 120000,
+        javaHeapUsedMb = 64,
+        javaHeapMaxMb = 384,
+        nativeHeapUsedMb = 20,
+        thermalStatus = "none",
+        batteryPercent = 75,
+        charging = false,
+        requestedPermissions = emptyList(),
+        framePerformance = FramePerformanceSnapshot(240, 60f, 60f, 8.3f, 16.7f, 25f, 3.3f),
+        leakAnalysis = leakAnalysis,
+        verdicts = verdicts,
+        baselineDiff = baselineDiff,
+    )
+
     @Test
     fun frameSampleBufferIsBoundedAndReportsDeadlineMisses() {
         FrameDiagnostics.reset()
@@ -22,39 +60,13 @@ class DiagnosticReportTest {
     }
 
     @Test
-    fun reportContainsPerformanceContextAndNoSensitiveCollectionFields() {
-        val report = formatDiagnosticReport(
-            DiagnosticSnapshot(
-                packageName = "io.github.neoruaa.glasmio.sample",
-                versionName = "0.1.7",
-                versionCode = 8,
-                manufacturer = "OPPO",
-                model = "CPH2531",
-                androidRelease = "15",
-                apiLevel = 35,
-                abis = "arm64-v8a",
-                widthPx = 1080,
-                heightPx = 2412,
-                densityDpi = 480,
-                density = 3f,
-                fontScale = 1f,
-                refreshRateHz = 120f,
-                runtimeShaderPlatformEligible = true,
-                memoryClassMb = 384,
-                largeMemoryClassMb = 768,
-                systemAvailableMb = 2048,
-                systemLowMemory = false,
-                processPssKb = 120000,
-                javaHeapUsedMb = 64,
-                javaHeapMaxMb = 384,
-                nativeHeapUsedMb = 20,
-                thermalStatus = "none",
-                batteryPercent = 75,
-                charging = false,
-                requestedPermissions = emptyList(),
-                framePerformance = FramePerformanceSnapshot(240, 60f, 120f, 8.3f, 16.7f, 25f, 3.3f),
-            ),
-        )
+    fun formatDiagnosticReportV4ContainsDigestAndNoPii() {
+        val report = formatDiagnosticReport(baseSnapshot())
+        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v4"))
+        assertTrue(report.contains("=== AI DIGEST"))
+        assertTrue(report.contains("VERDICT="))
+        assertTrue(report.contains("PER-ELEMENT BUDGET TABLE"))
+        assertTrue(report.contains("LIMITS"))
         assertTrue(report.contains("process_pss_kb=120000"))
         assertTrue(report.contains("window_px=1080x2412"))
         assertTrue(report.contains("thermal_status=none"))
@@ -63,5 +75,68 @@ class DiagnosticReportTest {
         assertTrue(report.contains("active_frame_p95_ms=16.70"))
         listOf("imei=", "android_id=", "serial_number=", "clipboard_content=", "account_id=", "installed_package_list=", "build_fingerprint=")
             .forEach { assertFalse("Unexpected sensitive field: $it", report.contains(it, ignoreCase = true)) }
+    }
+
+    @Test
+    fun leakDetectorFlagsLinearCascadeGrowth() {
+        val leak = DiagnosticAnalyzer.analyzeLeaks(
+            cascadeNativeSlopeMbPerOpen = 18.5f,
+            cascadeShpoolMissesAfterFirst = 12L,
+            gcReclaimRatio = 0.7f,
+            windowBalance = 1,
+        )
+        assertTrue(leak.flags.contains("FLAG:NATIVE_LEAK_LINEAR"))
+        assertTrue(leak.flags.contains("FLAG:SHADER_MISS_ON_REPEAT"))
+        assertEquals(BudgetGrade.FAIL, DiagnosticAnalyzer.overallVerdict(baseSnapshot(leakAnalysis = leak)))
+    }
+
+    @Test
+    fun procMapsSanitizerStripsDirectoryPaths() {
+        val maps = """
+            1000-3000 r-xp 00000000 00:00 0 /data/app/~~abc/com.example.secret/base.apk
+            4000-9000 r-xp 00000000 00:00 0 /system/lib64/libhwui.so
+            a000-f000 rw-p 00000000 00:00 0 [anon:scudo:primary]
+        """.trimIndent()
+        val buckets = ProcSelfReader.parseMapsTopBuckets(maps, limit = 10).map { it.label }
+        assertTrue(buckets.contains("other_file"))
+        assertTrue(buckets.contains("libhwui.so"))
+        assertTrue(buckets.contains("[anon:scudo:primary]"))
+        assertFalse(buckets.any { it.contains("/data/app") || it.contains("com.example.secret") })
+    }
+
+    @Test
+    fun baselineDiffComputesExactDeltas() {
+        val baseline = DiagnosticBaseline(
+            versionName = "0.2.125",
+            versionCode = 125,
+            savedAtEpochMs = 0L,
+            missPercent = 25.77f,
+            p50Ms = 16.67f,
+            p95Ms = 49.84f,
+            p99Ms = 130.70f,
+            endPssMb = 800f,
+            endNativeMb = 336L,
+            endGraphicsMb = 330f,
+            gcCount = "10",
+            artAllocMb = 473f,
+            cascadeSlopeMb = 18f,
+            shpoolMisses = 85L,
+        )
+        val snap = baseSnapshot().copy(
+            processPssKb = 500 * 1024L,
+            framePerformance = FramePerformanceSnapshot(240, 60f, 60f, 16.67f, 20.0f, 40.0f, 3.3f),
+        )
+        val diff = DiagnosticBaselineStore.computeDiff(baseline, snap)
+        assertTrue(diff.deltaMissPercent < 0f)
+        assertTrue(diff.deltaP95Ms < 0f)
+        assertTrue(diff.deltaEndPssMb < 0f)
+        assertTrue(diff.summaryLine.contains("-29.84ms"))
+    }
+
+    @Test
+    fun budgetVerdictRulesRespect60HzPeriod() {
+        assertEquals(BudgetGrade.PASS, DiagnosticAnalyzer.gradeGroup(p95Ms = 16.0f, sumOverrunMs = 10f, maxRawMs = 20f, overrunGePeriod = 0, maxStreak = 1))
+        assertEquals(BudgetGrade.WARN, DiagnosticAnalyzer.gradeGroup(p95Ms = 25.0f, sumOverrunMs = 80f, maxRawMs = 40f, overrunGePeriod = 1, maxStreak = 2))
+        assertEquals(BudgetGrade.FAIL, DiagnosticAnalyzer.gradeGroup(p95Ms = 40.0f, sumOverrunMs = 200f, maxRawMs = 250f, overrunGePeriod = 3, maxStreak = 4))
     }
 }
