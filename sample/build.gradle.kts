@@ -17,10 +17,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "io.github.neoruaa.glasmio.sample"
+    namespace = "com.mangoloads.water"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
-        applicationId = "io.github.neoruaa.glasmio.sample"
+        applicationId = "com.mangoloads.water"
         minSdk = 31
         targetSdk = 37
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
