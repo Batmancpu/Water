@@ -140,13 +140,18 @@ fun LiquidMenuMorphSurface(
     val contourWorkspace = remember { LiquidMenuContourWorkspace() }
     val contourPath = remember { Path() }
     val samplingLayer = remember { GraphicsLayerBlockScope() }
-    val fieldTexture = remember { LiquidMenuFieldTexture() }
-    DisposableEffect(fieldTexture) {
-        onDispose { fieldTexture.update(null, Offset.Zero) }
-    }
     val foreground = rememberGraphicsLayer()
     val sourceContents = rememberGraphicsLayer()
     val materialOpacity = rememberGraphicsLayer()
+    val fieldTexture = remember { LiquidMenuFieldTexture() }
+    DisposableEffect(fieldTexture) {
+        onDispose {
+            fieldTexture.update(null, Offset.Zero)
+            foreground.renderEffect = null
+            sourceContents.renderEffect = null
+            materialOpacity.renderEffect = null
+        }
+    }
     val sourceGroupPaint = remember { Paint() }
     val sourceBlendPaint = remember { Paint() }
     val drawCache = remember(motion) { LiquidMenuDrawCache() }
@@ -461,6 +466,7 @@ fun LiquidMenuMorphSurface(
                         anchorBackdrop = anchorBackdrop,
                     )
                 }
+                val matStart = System.nanoTime()
                 if (!sourceHasGlassBackground && frame.contentProgress < 1f &&
                     highlight.glowProgress <= 0f &&
                     renderer.canCompleteDirectlyWithAlpha(
@@ -513,6 +519,7 @@ fun LiquidMenuMorphSurface(
                 } else {
                     drawMaterial()
                 }
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphDrawMaterialNs.addAndGet((System.nanoTime() - matStart).coerceAtLeast(0L))
                 // Clip in physical surface space. Scaling a clipped full-size menu would
                 // squeeze its corners and make the initial capsule rectangular.
                 clipPath(path) {
@@ -544,12 +551,16 @@ fun LiquidMenuMorphSurface(
                         drawCache.foregroundCapture = capture
                         // Bound RuntimeShader RenderEffects (portal blur + warp) to the padded
                         // capture rectangle so Skia never allocates full-window intermediates.
+                        val fgRecStart = System.nanoTime()
                         foreground.clip = true
                         foreground.record(IntSize(ceil(capture.width).toInt(), ceil(capture.height).toInt())) {
                             withTransform({ translate(-capture.left, -capture.top) }) {
                                 this@drawWithContent.drawContent()
                             }
                         }
+                        val fgRecEnd = System.nanoTime()
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphDrawFgRecordNs.addAndGet((fgRecEnd - fgRecStart).coerceAtLeast(0L))
+                        val portalStart = fgRecEnd
                         portal.setFloatUniform("contentOrigin", capture.left, capture.top)
                         portal.setFloatUniform("drawingBounds", bounds.left - 1f, bounds.top - 1f, bounds.right + 1f, bounds.bottom + 1f)
                         portal.setFloatUniform("center", incoming.center.x, incoming.center.y)
@@ -575,9 +586,14 @@ fun LiquidMenuMorphSurface(
                             } else warp
                         } else warp).asComposeRenderEffect()
                         withTransform({ translate(capture.left, capture.top) }) { drawLayer(foreground) }
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphDrawPortalNs.addAndGet((System.nanoTime() - portalStart).coerceAtLeast(0L))
                     }
                 }
-                if (!sourceHasGlassBackground) drawSourceForeground(frame)
+                if (!sourceHasGlassBackground) {
+                    val srcStart = System.nanoTime()
+                    drawSourceForeground(frame)
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphDrawSourceFgNs.addAndGet((System.nanoTime() - srcStart).coerceAtLeast(0L))
+                }
                 } finally {
                     val elapsed = (System.nanoTime() - morphDrawStart).coerceAtLeast(0L)
                     io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphFramesDrawn.incrementAndGet()
@@ -722,6 +738,7 @@ class LiquidMenuFieldTexture {
         }
         bytes.rewind()
         bitmap.copyPixelsFromBuffer(bytes)
+        if (current != null) io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldBitmapsReplaced.incrementAndGet()
         current = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             if (isRuntimeShaderSupported()) setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
         }

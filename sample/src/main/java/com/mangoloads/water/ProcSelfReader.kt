@@ -16,6 +16,9 @@ internal data class QuickProcMetrics(
     val devMaliMb: Float = 0f,
     val memfdMb: Float = 0f,
     val openFd: Int = -1,
+    val nativeHeapSizeMb: Float = 0f,
+    val nativeHeapAllocMb: Float = 0f,
+    val nativeHeapFreeMb: Float = 0f,
 )
 
 internal object ProcSelfReader {
@@ -26,10 +29,8 @@ internal object ProcSelfReader {
         "Rss", "Pss", "Pss_Anon", "Pss_File", "Pss_Shmem", "Private_Clean", "Private_Dirty", "SwapPss",
     )
 
-    fun quickSnapshot(): QuickProcMetrics {
-        var libcMalloc = 0L
-        var devMali = 0L
-        var memfd = 0L
+    fun readMapBucketsBytes(): Map<String, Long> {
+        val totals = HashMap<String, Long>()
         runCatching {
             File("/proc/self/maps").forEachLine { line ->
                 val firstSpace = line.indexOf(' ')
@@ -41,20 +42,42 @@ internal object ProcSelfReader {
                 val end = range.substring(dash + 1).toULongOrNull(16) ?: return@forEachLine
                 if (end <= start) return@forEachLine
                 val bytes = (end - start).toLong().coerceAtLeast(0L)
-                when {
-                    line.contains("[anon:libc_malloc]") -> libcMalloc += bytes
-                    line.contains("/dev/mali") -> devMali += bytes
-                    line.contains("/memfd:") -> memfd += bytes
-                }
+                val tokens = line.trim().split(Regex("\\s+"), limit = 6)
+                val rawPath = if (tokens.size >= 6) tokens[5] else ""
+                val label = sanitizeMapLabel(rawPath)
+                totals[label] = (totals[label] ?: 0L) + bytes
             }
         }
+        return totals
+    }
+
+    fun formatTopVmaDeltas(before: Map<String, Long>, after: Map<String, Long>, limit: Int = 5): String {
+        val keys = before.keys + after.keys
+        val deltas = keys.mapNotNull { k ->
+            val d = (after[k] ?: 0L) - (before[k] ?: 0L)
+            if (kotlin.math.abs(d) >= 512L * 1024L) k to (d / (1024f * 1024f)) else null
+        }.sortedByDescending { kotlin.math.abs(it.second) }.take(limit)
+        if (deltas.isEmpty()) return "none"
+        return deltas.joinToString(",") { (k, mb) ->
+            "$k:${if (mb > 0f) "+" else ""}${"%.1f".format(java.util.Locale.ROOT, mb)}MB"
+        }
+    }
+
+    fun quickSnapshot(): QuickProcMetrics {
+        val buckets = readMapBucketsBytes()
         val fd = runCatching { File("/proc/self/fd").list()?.size ?: -1 }.getOrDefault(-1)
         val mb = 1024f * 1024f
+        val natSize = runCatching { android.os.Debug.getNativeHeapSize() }.getOrDefault(0L)
+        val natAlloc = runCatching { android.os.Debug.getNativeHeapAllocatedSize() }.getOrDefault(0L)
+        val natFree = runCatching { android.os.Debug.getNativeHeapFreeSize() }.getOrDefault(0L)
         return QuickProcMetrics(
-            libcMallocMb = libcMalloc / mb,
-            devMaliMb = devMali / mb,
-            memfdMb = memfd / mb,
+            libcMallocMb = (buckets["[anon:libc_malloc]"] ?: 0L) / mb,
+            devMaliMb = (buckets["dev:mali"] ?: 0L) / mb,
+            memfdMb = (buckets["memfd"] ?: 0L) / mb,
             openFd = fd,
+            nativeHeapSizeMb = natSize / mb,
+            nativeHeapAllocMb = natAlloc / mb,
+            nativeHeapFreeMb = natFree / mb,
         )
     }
 

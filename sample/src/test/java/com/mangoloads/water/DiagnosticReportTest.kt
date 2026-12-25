@@ -61,9 +61,66 @@ class DiagnosticReportTest {
 
     @Test
     fun formatDiagnosticReportV4ContainsDigestAndNoPii() {
-        val report = formatDiagnosticReport(baseSnapshot())
-        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v5"))
+        val snap = baseSnapshot().copy(
+            cascadeIsolationResults = listOf(
+                CascadeLeakIsolationResult(
+                    mode = "Cascade A:Full",
+                    opens = 3,
+                    nativeDeltaMb = 60f,
+                    nativePerOpenMb = 20f,
+                    nativeAllocDeltaMb = 55f,
+                    nativeFreeDeltaMb = 2f,
+                    nativeArenaDeltaMb = 57f,
+                    libcMallocDeltaMb = 58f,
+                    devMaliDeltaMb = -10f,
+                    memfdDeltaMb = 0f,
+                    pssDeltaMb = 40f,
+                    graphicsDeltaMb = -5f,
+                    fdDelta = 2,
+                    fieldAllocs = 30,
+                    fieldReplaced = 27,
+                    fieldClearedNull = 3,
+                    fieldMb = 1.5f,
+                    sdfBuilds = 30,
+                    renderEffects = 40,
+                    rawShaders = 0,
+                    morphFrames = 30,
+                    liveRenderersEnd = 0,
+                    topVmaDeltas = "[anon:libc_malloc]:+58.0MB",
+                ),
+                CascadeLeakIsolationResult(
+                    mode = "Cascade B:NoFieldTex",
+                    opens = 3,
+                    nativeDeltaMb = 1f,
+                    nativePerOpenMb = 0.3f,
+                    nativeAllocDeltaMb = 1f,
+                    nativeFreeDeltaMb = 0f,
+                    nativeArenaDeltaMb = 1f,
+                    libcMallocDeltaMb = 0.5f,
+                    devMaliDeltaMb = 0f,
+                    memfdDeltaMb = 0f,
+                    pssDeltaMb = 1f,
+                    graphicsDeltaMb = 0f,
+                    fdDelta = 0,
+                    fieldAllocs = 0,
+                    fieldReplaced = 0,
+                    fieldClearedNull = 0,
+                    fieldMb = 0f,
+                    sdfBuilds = 0,
+                    renderEffects = 40,
+                    rawShaders = 0,
+                    morphFrames = 30,
+                    liveRenderersEnd = 0,
+                    topVmaDeltas = "none",
+                ),
+            ),
+        )
+        val report = formatDiagnosticReport(snap)
+        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v6"))
         assertTrue(report.contains("GLASS ENGINE COUNTERS"))
+        assertTrue(report.contains("CASCADE SUBMENU LEAK A/B"))
+        assertTrue(report.contains("root_cause:"))
+        assertTrue(report.contains("Cascade B:NoFieldTex_eliminated_malloc"))
         assertTrue(report.contains("=== AI DIGEST"))
         assertTrue(report.contains("VERDICT="))
         assertTrue(report.contains("PER-ELEMENT BUDGET TABLE"))

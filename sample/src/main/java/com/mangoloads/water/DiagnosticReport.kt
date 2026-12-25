@@ -80,6 +80,8 @@ internal data class DiagnosticSnapshot(
     val cascadeStats: CascadeStats = CascadeStats(),
     val checkpoints: List<CheckpointRecord> = emptyList(),
     val isolationResults: List<MenuIsolationResult> = emptyList(),
+    val cascadeIsolationResults: List<CascadeLeakIsolationResult> = emptyList(),
+    val profilerStatus: String? = null,
     val userMenuTraces: List<MenuOpenTrace> = emptyList(),
     val procSelf: ProcSelfMetrics = ProcSelfMetrics(),
     val verdicts: List<BudgetVerdict> = emptyList(),
@@ -88,13 +90,17 @@ internal data class DiagnosticSnapshot(
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER LOCAL DIAGNOSTIC REPORT v5")
+    appendLine("WATER LOCAL DIAGNOSTIC REPORT v6")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     append(DiagnosticAnalyzer.formatAiDigest(snapshot))
     appendLine()
     appendLine("MENU GLASS A/B ISOLATION (A=Full, B=NoMorph, C=NoFieldTex, D=NoGlassFX)")
     append(BenchmarkTelemetryStore.formatIsolationTable(snapshot.isolationResults))
+    appendLine()
+    appendLine("CASCADE SUBMENU LEAK A/B (isolates +libc_malloc growth across submenu opens)")
+    append(BenchmarkTelemetryStore.formatCascadeIsolationTable(snapshot.cascadeIsolationResults))
+    snapshot.profilerStatus?.let { appendLine("api35_profiler_status=$it") }
     appendLine()
     appendLine("RECENT USER MENU OPENS (captures your actual menu open/close experience)")
     append(BenchmarkTelemetryStore.formatUserMenuTraces(snapshot.userMenuTraces))
@@ -105,7 +111,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         "raw_shader_compiles=${g.rawShaderCompiles} raw_shader_compile_ms=${"%.2f".format(Locale.ROOT, g.rawShaderCompileNs / 1e6)} " +
             "menu_raw_compiles=${g.menuRawShaderCompiles} aux_evictions=${g.auxEvictions}",
     )
-    appendLine("TOP SHADER COMPILE CALLERS (file:line -> count, total ms, max ms)")
+    appendLine("TOP SHADER COMPILE CALLERS (R8-safe AGSL label -> count, total ms, max ms)")
     append(io.github.neoruaa.glasmio.glass.render.GlassTelemetry.formatTopShaderCallers())
     appendLine("TOP 10 WORST INDIVIDUAL FRAME SPIKES")
     append(FrameDiagnostics.worstSpikes())
@@ -118,12 +124,14 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
             "sdf_ms=${"%.2f".format(Locale.ROOT, g.sdfBuildNs / 1e6)}",
     )
     appendLine(
-        "field_allocs=${g.fieldBitmapsAllocated} field_cleared=${g.fieldBitmapsCleared} field_live=${g.liveFieldBitmaps} " +
+        "field_allocs=${g.fieldBitmapsAllocated} field_replaced=${g.fieldBitmapsReplaced} field_cleared_null=${g.fieldBitmapsCleared} field_live=${g.liveFieldBitmaps} " +
             "field_mb=${"%.2f".format(Locale.ROOT, g.fieldBitmapBytes / (1024f * 1024f))} " +
             "field_skipped=${g.fieldUploadsSkipped} field_upload_ms=${"%.2f".format(Locale.ROOT, g.fieldUploadNs / 1e6)}",
     )
     appendLine(
         "morph_frames=${g.morphFramesDrawn} morph_draw_ms=${"%.2f".format(Locale.ROOT, g.morphDrawNs / 1e6)} " +
+            "(mat=${"%.1f".format(Locale.ROOT, g.morphDrawMaterialNs / 1e6)} fg_rec=${"%.1f".format(Locale.ROOT, g.morphDrawFgRecordNs / 1e6)} " +
+            "portal=${"%.1f".format(Locale.ROOT, g.morphDrawPortalNs / 1e6)} src_fg=${"%.1f".format(Locale.ROOT, g.morphDrawSourceFgNs / 1e6)}) " +
             "morph_peak_ms=${"%.2f".format(Locale.ROOT, g.morphPeakDrawNs / 1e6)} " +
             "morph_src_rec=${g.morphSourceRecordings} morph_portal_draws=${g.morphPortalDraws} " +
             "morph_rend_created=${g.morphRenderersCreated} morph_rend_released=${g.morphRenderersReleased} live=${g.liveMorphRenderers}",
@@ -398,6 +406,7 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
         cascadeStats = cascade,
         checkpoints = checkpoints,
         isolationResults = BenchmarkTelemetryStore.isolationResults(),
+        cascadeIsolationResults = BenchmarkTelemetryStore.cascadeIsolationResults(),
         userMenuTraces = BenchmarkTelemetryStore.userMenuTraces(),
         procSelf = ProcSelfReader.read(),
         verdicts = verdicts,

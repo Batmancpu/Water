@@ -22,6 +22,16 @@ object GlasmioSystemColors {
     val systemBlueDark = Color(0xFF0091FF)
     val systemRedLight = Color(0xFFFF3B30)
     val systemRedDark = Color(0xFFFF4245)
+    val systemGreenLight = Color(0xFF34C759)
+    val systemGreenDark = Color(0xFF30D158)
+    val systemOrangeLight = Color(0xFFFF9500)
+    val systemOrangeDark = Color(0xFFFF9F0A)
+    val separatorLight = Color(0x2E3C3C43)
+    val separatorDark = Color(0x3DFFFFFF)
+    val secondaryFillLight = Color(0x28787880)
+    val secondaryFillDark = Color(0x52787880)
+    val tertiaryLabelLight = Color(0x4D3C3C43)
+    val tertiaryLabelDark = Color(0x4DEBEBF5)
 }
 
 @Immutable

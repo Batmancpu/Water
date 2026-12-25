@@ -20,10 +20,15 @@ data class GlassTelemetrySnapshot(
     val fieldBitmapsAllocated: Long = 0L,
     val fieldBitmapBytes: Long = 0L,
     val fieldBitmapsCleared: Long = 0L,
+    val fieldBitmapsReplaced: Long = 0L,
     val fieldUploadsSkipped: Long = 0L,
     val fieldUploadNs: Long = 0L,
     val morphFramesDrawn: Long = 0L,
     val morphDrawNs: Long = 0L,
+    val morphDrawMaterialNs: Long = 0L,
+    val morphDrawFgRecordNs: Long = 0L,
+    val morphDrawPortalNs: Long = 0L,
+    val morphDrawSourceFgNs: Long = 0L,
     val morphPeakDrawNs: Long = 0L,
     val morphSourceRecordings: Long = 0L,
     val morphPortalDraws: Long = 0L,
@@ -35,7 +40,7 @@ data class GlassTelemetrySnapshot(
     val shaderAuxMisses: Long = 0L,
 ) {
     val liveMorphRenderers: Long get() = (morphRenderersCreated - morphRenderersReleased).coerceAtLeast(0L)
-    val liveFieldBitmaps: Long get() = (fieldBitmapsAllocated - fieldBitmapsCleared).coerceAtLeast(0L)
+    val liveFieldBitmaps: Long get() = (fieldBitmapsAllocated - fieldBitmapsCleared - fieldBitmapsReplaced).coerceAtLeast(0L)
 
     operator fun minus(other: GlassTelemetrySnapshot): GlassTelemetrySnapshot = GlassTelemetrySnapshot(
         rawShaderCompiles = rawShaderCompiles - other.rawShaderCompiles,
@@ -52,10 +57,15 @@ data class GlassTelemetrySnapshot(
         fieldBitmapsAllocated = fieldBitmapsAllocated - other.fieldBitmapsAllocated,
         fieldBitmapBytes = fieldBitmapBytes - other.fieldBitmapBytes,
         fieldBitmapsCleared = fieldBitmapsCleared - other.fieldBitmapsCleared,
+        fieldBitmapsReplaced = fieldBitmapsReplaced - other.fieldBitmapsReplaced,
         fieldUploadsSkipped = fieldUploadsSkipped - other.fieldUploadsSkipped,
         fieldUploadNs = fieldUploadNs - other.fieldUploadNs,
         morphFramesDrawn = morphFramesDrawn - other.morphFramesDrawn,
         morphDrawNs = morphDrawNs - other.morphDrawNs,
+        morphDrawMaterialNs = morphDrawMaterialNs - other.morphDrawMaterialNs,
+        morphDrawFgRecordNs = morphDrawFgRecordNs - other.morphDrawFgRecordNs,
+        morphDrawPortalNs = morphDrawPortalNs - other.morphDrawPortalNs,
+        morphDrawSourceFgNs = morphDrawSourceFgNs - other.morphDrawSourceFgNs,
         morphPeakDrawNs = maxOf(morphPeakDrawNs, 0L),
         morphSourceRecordings = morphSourceRecordings - other.morphSourceRecordings,
         morphPortalDraws = morphPortalDraws - other.morphPortalDraws,
@@ -88,10 +98,15 @@ object GlassTelemetry {
     @JvmField val fieldBitmapsAllocated = AtomicLong(0L)
     @JvmField val fieldBitmapBytes = AtomicLong(0L)
     @JvmField val fieldBitmapsCleared = AtomicLong(0L)
+    @JvmField val fieldBitmapsReplaced = AtomicLong(0L)
     @JvmField val fieldUploadsSkipped = AtomicLong(0L)
     @JvmField val fieldUploadNs = AtomicLong(0L)
     @JvmField val morphFramesDrawn = AtomicLong(0L)
     @JvmField val morphDrawNs = AtomicLong(0L)
+    @JvmField val morphDrawMaterialNs = AtomicLong(0L)
+    @JvmField val morphDrawFgRecordNs = AtomicLong(0L)
+    @JvmField val morphDrawPortalNs = AtomicLong(0L)
+    @JvmField val morphDrawSourceFgNs = AtomicLong(0L)
     @JvmField val morphPeakDrawNs = AtomicLong(0L)
     @JvmField val morphSourceRecordings = AtomicLong(0L)
     @JvmField val morphPortalDraws = AtomicLong(0L)
@@ -151,7 +166,44 @@ object GlassTelemetry {
             }
     }
 
-    fun callerLabel(): String {
+    /** R8-safe AGSL shader identifier that survives obfuscation and line-number stripping. */
+    fun inferShaderLabel(source: String): String = when {
+        source.contains("lensSceneSupport") || source.contains("lensOutputOrigin") -> "control_lens_consumer"
+        source.contains("extractWarp") || source.contains("extractOrigin") -> "control_lens_extract"
+        source.contains("gaussianAxis") && source.contains("gaussianInputScale") -> "control_lens_gaussian_fused"
+        source.contains("gaussianAxis") -> "control_lens_gaussian"
+        source.contains("lensSliderShadow") || source.contains("lensAberration") -> "control_lens_scene"
+        source.contains("liquidFieldGradient") && source.contains("drawingBounds") -> "menu_portal"
+        source.contains("smoothedField") && source.contains("refraction") -> "morph_refraction"
+        source.contains("smoothedField") && source.contains("highlight") -> "morph_highlight"
+        source.contains("smoothedField") -> "morph_field_shader"
+        source.contains("outerOpacity") && source.contains("lift") -> "nav_shadow_lift"
+        source.contains("shadowLift") -> "nav_shadow_lift"
+        source.contains("innerShadow") || source.contains("InnerShadow") -> "inner_shadow"
+        source.contains("dropShadow") || source.contains("shadowRadius") -> "drop_shadow"
+        source.contains("nativeMenuComplete") || source.contains("menuComplete") -> "native_menu_complete"
+        source.contains("NativeControlRegion") || source.contains("regionOrigin") -> "native_control_pack"
+        source.contains("sidebarExtension") || source.contains("extensionBlur") -> "sidebar_extension_blur"
+        source.contains("vibrant") || source.contains("colorMatrix") -> "vibrant_highlight"
+        source.contains("dispersion") || source.contains("aberration") -> "glass_refraction"
+        source.contains("contour") -> "nav_contact_lens"
+        source.contains("sigma") && source.contains("direction") -> "animated_gaussian_blur"
+        else -> {
+            val idx = source.indexOf("uniform ")
+            val hint = if (idx >= 0) {
+                source.substring(idx + 8, minOf(source.length, idx + 48))
+                    .substringBefore(';')
+                    .trim()
+                    .substringAfterLast(' ')
+                    .filter { it.isLetterOrDigit() || it == '_' }
+                    .take(20)
+            } else ""
+            if (hint.isNotEmpty()) "agsl_$hint" else "agsl_${source.hashCode().toUInt().toString(16)}"
+        }
+    }
+
+    fun callerLabel(source: String? = null): String {
+        if (source != null) return inferShaderLabel(source)
         val frames = Throwable().stackTrace
         for (f in frames) {
             val cls = f.className
@@ -180,10 +232,15 @@ object GlassTelemetry {
         fieldBitmapsAllocated = fieldBitmapsAllocated.get(),
         fieldBitmapBytes = fieldBitmapBytes.get(),
         fieldBitmapsCleared = fieldBitmapsCleared.get(),
+        fieldBitmapsReplaced = fieldBitmapsReplaced.get(),
         fieldUploadsSkipped = fieldUploadsSkipped.get(),
         fieldUploadNs = fieldUploadNs.get(),
         morphFramesDrawn = morphFramesDrawn.get(),
         morphDrawNs = morphDrawNs.get(),
+        morphDrawMaterialNs = morphDrawMaterialNs.get(),
+        morphDrawFgRecordNs = morphDrawFgRecordNs.get(),
+        morphDrawPortalNs = morphDrawPortalNs.get(),
+        morphDrawSourceFgNs = morphDrawSourceFgNs.get(),
         morphPeakDrawNs = morphPeakDrawNs.get(),
         morphSourceRecordings = morphSourceRecordings.get(),
         morphPortalDraws = morphPortalDraws.get(),

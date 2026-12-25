@@ -852,7 +852,7 @@ fun GlasmioMenu(
                     } else null
                     toolbarBounds ?: externalAnchorBounds
                 }
-                if (usesAnchorMorph) {
+                if (usesAnchorMorph && !io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph) {
                     val source = snapshotFlow { sourceAnchor.bounds?.takeUnless { it.isEmpty } }.first { it != null }!!
                     val screen = IntArray(2)
                     val window = IntArray(2)

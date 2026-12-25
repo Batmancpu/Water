@@ -151,10 +151,55 @@ internal object DiagnosticAnalyzer {
         snapshot.baselineDiff?.let { diff ->
             appendLine("baseline_diff vs ${diff.baselineVersion}: ${diff.summaryLine}")
         }
+        val rootCause = computeRootCauseSummary(snapshot)
+        if (rootCause.isNotEmpty()) {
+            appendLine("root_cause:")
+            rootCause.forEach { appendLine("  $it") }
+        }
         if (leak.flags.isNotEmpty()) {
             appendLine("flags=${leak.flags.joinToString(",")}")
         }
         appendLine("=== END AI DIGEST ===")
+    }
+
+    internal fun computeRootCauseSummary(snapshot: DiagnosticSnapshot): List<String> {
+        val out = ArrayList<String>(4)
+        val iso = snapshot.isolationResults
+        if (iso.isNotEmpty()) {
+            val full = iso.firstOrNull { it.mode == "A:Full" }
+            val noMorph = iso.firstOrNull { it.mode == "B:NoMorph" }
+            val noFx = iso.firstOrNull { it.mode == "D:NoGlassFX" }
+            if (full != null) {
+                val phases = listOf(
+                    "anim" to full.worstAnimMs,
+                    "layout" to full.worstLayoutMs,
+                    "draw" to full.worstDrawMs,
+                    "cmd" to full.worstCommandsMs,
+                    "gpu" to full.worstGpuMs,
+                ).maxByOrNull { it.second }
+                if (phases != null && phases.second > 0f) {
+                    out += "menu_fps_dominant=${phases.first}(${fmt(phases.second)}ms) " +
+                        "A_p95=${fmt(full.p95Ms)}ms " +
+                        "noMorph_p95=${noMorph?.let { fmt(it.p95Ms) } ?: "na"}ms " +
+                        "noFX_p95=${noFx?.let { fmt(it.p95Ms) } ?: "na"}ms"
+                }
+            }
+        }
+        val casc = snapshot.cascadeIsolationResults
+        if (casc.isNotEmpty()) {
+            val full = casc.firstOrNull { it.mode.contains("Full") }
+            val best = casc.filter { it != full }.minByOrNull { it.libcMallocDeltaMb }
+            if (full != null) {
+                val culprit = when {
+                    full.libcMallocDeltaMb < 2f && full.nativeDeltaMb < 4f -> "none_reproduced"
+                    best != null && best.libcMallocDeltaMb < full.libcMallocDeltaMb * 0.4f ->
+                        "${best.mode}_eliminated_malloc(${fmt(full.libcMallocDeltaMb)}->${fmt(best.libcMallocDeltaMb)}MB)"
+                    else -> "shared_across_all_modes(full_malloc=${fmt(full.libcMallocDeltaMb)}MB,alloc=${fmt(full.nativeAllocDeltaMb)}MB,free=${fmt(full.nativeFreeDeltaMb)}MB)"
+                }
+                out += "cascade_leak_verdict=$culprit"
+            }
+        }
+        return out
     }
 
     private fun fmt(v: Float?): String = v?.let { "%.2f".format(Locale.ROOT, it) } ?: "na"

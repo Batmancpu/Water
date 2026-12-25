@@ -248,17 +248,33 @@ fun GlasmioSlider(
     val hasMaximum = maximumValueContent != null || maximumValueImage != null
     val minimumClock = if (hasMinimum) remember(enabled, valueRange) { Animatable(.7f) } else null
     val maximumClock = if (hasMaximum) remember(enabled, valueRange) { Animatable(.7f) } else null
-    val captureSymbols = appearance.usesRefraction && !isThumbless
-    val minimumBackdrop = if (captureSymbols && hasMinimum) rememberLayerBackdrop() else null
-    val maximumBackdrop = if (captureSymbols && hasMaximum) rememberLayerBackdrop() else null
-    val symbolScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
+    val animation = remember(scope, sliderStyle, enabled) {
+        DampedDragAnimation(
+            animationScope = scope,
+            initialValue = 0f,
+            valueRange = 0f..1f,
+            visibilityThreshold = .001f,
+            initialScale = 1f,
+            pressedScale = 1.5f,
+            onDragStarted = {},
+            onDragStopped = {},
+            onDrag = { _, _ -> },
+            lensStyle = NativeControlLensStyle.SliderThumb,
+        )
+    }
+    val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0.0001f } }
+    val usesLens = appearance.usesRefraction && !isThumbless
+    val captureBackdrop = usesLens && isLifted
+    val minimumBackdrop = if (usesLens && hasMinimum) rememberLayerBackdrop() else null
+    val maximumBackdrop = if (usesLens && hasMaximum) rememberLayerBackdrop() else null
     fun bounce(previous: Float, next: Float) {
         val clock = when (sliderEndpoint(previous, next, valueRange)) {
             SliderEndpoint.Minimum -> minimumClock
             SliderEndpoint.Maximum -> maximumClock
             null -> null
         } ?: return
-        symbolScope.launch {
+        scope.launch {
             clock.snapTo(0f)
             clock.animateTo(.7f, tween(700, easing = LinearEasing))
         }
@@ -345,14 +361,14 @@ fun GlasmioSlider(
             val offset = if (!isThumbless) Modifier.offset {
                 IntOffset(stretch.trackEdgeOffset(trailing = false, extent = SliderStretchExtent.dp.toPx()).roundToInt(), 0)
             } else Modifier
-            SliderSymbol(minimumClock, minimumBackdrop, offset) {
+            SliderSymbol(minimumClock, minimumBackdrop.takeIf { captureBackdrop }, offset) {
                 if (minimumValueContent != null) minimumValueContent()
                 else Image(requireNotNull(minimumValueImage), null, Modifier.size(20.dp))
             }
         }
         val trackBackdrop = rememberLayerBackdrop()
         val lensOverlay = rememberSheetControlLensOverlay()
-        val lensSource = rememberControlLensSource(backdrop, active = appearance.usesRefraction && !isThumbless)
+        val lensSource = rememberControlLensSource(backdrop, active = captureBackdrop)
         BoxWithConstraints(
             Modifier.weight(1f).height(40.dp)
                 .then(if (maximumBackdrop != null) Modifier.zIndex(1f) else Modifier)
@@ -370,24 +386,9 @@ fun GlasmioSlider(
             val stretchExtentPx by rememberUpdatedState(with(density) {
                 (if (isThumbless) 20f else SliderStretchExtent).dp.toPx()
             })
-            val scope = rememberCoroutineScope()
-            val animation = remember(scope, sliderStyle, enabled) {
-                DampedDragAnimation(
-                    animationScope = scope,
-                    initialValue = 0f,
-                    valueRange = 0f..1f,
-                    visibilityThreshold = .001f,
-                    initialScale = 1f,
-                    pressedScale = 1.5f,
-                    onDragStarted = {},
-                    onDragStopped = {},
-                    onDrag = { _, _ -> },
-                    lensStyle = NativeControlLensStyle.SliderThumb,
-                )
-            }
             Box(
                 Modifier.fillMaxWidth().height(if (isThumbless || scale.ticks.isNotEmpty()) 24.dp else 6.dp)
-                    .then(if (appearance.usesRefraction && !isThumbless) {
+                    .then(if (captureBackdrop) {
                         Modifier.layerBackdrop(trackBackdrop, reuseContent = true)
                     } else Modifier)
                     .then(if (isThumbless) Modifier else Modifier.elasticTrack(stretch, ltr, 6f, SliderStretchExtent))
@@ -433,9 +434,10 @@ fun GlasmioSlider(
                 val thumbBackdrop = if (minimumBackdrop != null || maximumBackdrop != null) {
                     rememberCombinedBackdrop(localBackdrop, minimumBackdrop ?: emptyBackdrop(), maximumBackdrop ?: emptyBackdrop())
                 } else localBackdrop
-                val thumbGlassModifier = remember(thumbBackdrop, animation, appearance, colors.isDark, tint, thumbTintColor) {
+                val activeThumbBackdrop = if (isLifted) thumbBackdrop else emptyBackdrop()
+                val thumbGlassModifier = remember(activeThumbBackdrop, animation, appearance, colors.isDark, tint, thumbTintColor) {
                     Modifier.drawPlainBackdrop(
-                        backdrop = if (appearance.usesRefraction) thumbBackdrop else emptyBackdrop(),
+                        backdrop = if (appearance.usesRefraction) activeThumbBackdrop else emptyBackdrop(),
                         shape = { Capsule() },
                         effects = {
                             if (appearance.usesRefraction) {
@@ -462,7 +464,6 @@ fun GlasmioSlider(
                         },
                     )
                 }
-                val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0.0001f } }
                 val restingThumbModifier = remember(thumbTint) {
                     Modifier.drawBehind {
                         val radius = CornerRadius(size.height / 2f)
@@ -591,7 +592,7 @@ fun GlasmioSlider(
             val offset = if (!isThumbless) Modifier.offset {
                 IntOffset(stretch.trackEdgeOffset(trailing = true, extent = SliderStretchExtent.dp.toPx()).roundToInt(), 0)
             } else Modifier
-            SliderSymbol(maximumClock, maximumBackdrop, offset) {
+            SliderSymbol(maximumClock, maximumBackdrop.takeIf { captureBackdrop }, offset) {
                 if (maximumValueContent != null) maximumValueContent()
                 else Image(requireNotNull(maximumValueImage), null, Modifier.size(20.dp))
             }

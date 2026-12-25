@@ -194,6 +194,9 @@ class GlassMorphRenderer(
     private val materialPreset: NavigationGlassMaterial? = null,
     private val materialDark: Boolean = false,
 ) {
+    init {
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphRenderersCreated.incrementAndGet()
+    }
     // Hosts remember this renderer while inactive; most never morph. Compile each program on its
     // first use. Shared menu programs already exist and keep their original release binding.
     private val shaderDelegate = lazy(LazyThreadSafetyMode.NONE) {

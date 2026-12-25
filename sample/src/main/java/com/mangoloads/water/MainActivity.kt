@@ -109,6 +109,8 @@ import io.github.neoruaa.glasmio.scaffold.navigation.iosPopTransitionSpec
 import io.github.neoruaa.glasmio.scaffold.navigation.iosPredictivePopTransitionSpec
 import com.kyant.capsule.ContinuousRoundedRectangle
 import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
+import androidx.compose.ui.draw.alpha
+import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.LocalGlassAdaptiveLuminanceRange
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
@@ -547,6 +549,11 @@ private fun SampleNavigation(
         backdrop = navigationBackdrop,
         additionalItems = if (currentRoute.value == "Text Editing") editingActions.items else emptyList(),
     ) {
+        WaterGlassIdlePrewarm(
+            backdrop = navigationBackdrop,
+            isDark = LocalGlassColors.current.isDark,
+            glassDiffusion = LocalGlassAppearance.current.resolvedGlassDiffusion,
+        )
         editingActions.dialog()
         GlasmioAdaptiveNavigationScaffold(
             state = adaptiveNavigation,
@@ -1481,84 +1488,78 @@ private fun ControlsDemo(layout: SamplePageLayout) {
             Column {
                 GlasmioCardTitle("Slider")
                 GlasmioGroupedList {
-                    GlasmioListRow(
-                        title = "Continuous · ${(value * 100).roundToInt()}%",
+                    IsolatedSliderRow(
+                        label = { "Continuous · ${(value * 100).roundToInt()}%" },
                         enabled = enabled,
                         showTopSeparator = false,
-                        adjustment = {
-                            GlasmioSlider(
-                                value, { value = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Continuous", BenchmarkAction.DRAG_REVERSAL, 10).semantics { contentDescription = "Continuous slider" },
-                                enabled = enabled,
-                            )
-                        },
-                    )
-                    GlasmioListRow(
-                        title = "Continuous with icons · ${(continuousWithIcons * 100).roundToInt()}%",
+                    ) {
+                        GlasmioSlider(
+                            value, { value = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Continuous", BenchmarkAction.DRAG_REVERSAL, 10).semantics { contentDescription = "Continuous slider" },
+                            enabled = enabled,
+                        )
+                    }
+                    IsolatedSliderRow(
+                        label = { "Continuous with icons · ${(continuousWithIcons * 100).roundToInt()}%" },
                         enabled = enabled,
-                        adjustment = {
-                            GlasmioSlider(
-                                continuousWithIcons, { continuousWithIcons = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:ContinuousIcons", BenchmarkAction.DRAG_REVERSAL, 11).semantics { contentDescription = "Continuous slider with icons" },
-                                enabled = enabled,
-                                minimumValueContent = { SliderDemoSymbol(showWaves = false) },
-                                maximumValueContent = { SliderDemoSymbol(showWaves = true) },
-                            )
-                        },
-                    )
-                    GlasmioListRow(
-                        title = "Stepped · ${(steppedValue * 100).roundToInt()}%",
+                    ) {
+                        GlasmioSlider(
+                            continuousWithIcons, { continuousWithIcons = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:ContinuousIcons", BenchmarkAction.DRAG_REVERSAL, 11).semantics { contentDescription = "Continuous slider with icons" },
+                            enabled = enabled,
+                            minimumValueContent = { SliderDemoSymbol(showWaves = false) },
+                            maximumValueContent = { SliderDemoSymbol(showWaves = true) },
+                        )
+                    }
+                    IsolatedSliderRow(
+                        label = { "Stepped · ${(steppedValue * 100).roundToInt()}%" },
                         enabled = enabled,
-                        adjustment = {
-                            GlasmioSlider(
-                                steppedValue, { steppedValue = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Stepped", BenchmarkAction.DRAG_REVERSAL, 12).semantics { contentDescription = "Stepped slider" },
-                                enabled = enabled,
-                                trackConfiguration = steppedTrack,
-                            )
-                        },
-                    )
-                    GlasmioListRow(
-                        title = "Stepped with icons · ${(steppedWithIcons * 100).roundToInt()}%",
+                    ) {
+                        GlasmioSlider(
+                            steppedValue, { steppedValue = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Stepped", BenchmarkAction.DRAG_REVERSAL, 12).semantics { contentDescription = "Stepped slider" },
+                            enabled = enabled,
+                            trackConfiguration = steppedTrack,
+                        )
+                    }
+                    IsolatedSliderRow(
+                        label = { "Stepped with icons · ${(steppedWithIcons * 100).roundToInt()}%" },
                         enabled = enabled,
-                        adjustment = {
-                            GlasmioSlider(
-                                steppedWithIcons, { steppedWithIcons = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:SteppedIcons", BenchmarkAction.DRAG_REVERSAL, 13).semantics { contentDescription = "Stepped slider with icons" },
-                                enabled = enabled, trackConfiguration = steppedTrack,
-                                minimumValueContent = { SliderDemoSymbol(showWaves = false) },
-                                maximumValueContent = { SliderDemoSymbol(showWaves = true) },
-                            )
-                        },
-                    )
-                    GlasmioListRow(
-                        title = "Continuous with ticks · ${(magneticValue * 100).roundToInt()}%",
+                    ) {
+                        GlasmioSlider(
+                            steppedWithIcons, { steppedWithIcons = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:SteppedIcons", BenchmarkAction.DRAG_REVERSAL, 13).semantics { contentDescription = "Stepped slider with icons" },
+                            enabled = enabled, trackConfiguration = steppedTrack,
+                            minimumValueContent = { SliderDemoSymbol(showWaves = false) },
+                            maximumValueContent = { SliderDemoSymbol(showWaves = true) },
+                        )
+                    }
+                    IsolatedSliderRow(
+                        label = { "Continuous with ticks · ${(magneticValue * 100).roundToInt()}%" },
                         enabled = enabled,
-                        adjustment = {
-                            GlasmioSlider(
-                                magneticValue, { magneticValue = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Ticks", BenchmarkAction.DRAG_REVERSAL, 14).semantics { contentDescription = "Continuous slider with ticks" },
-                                enabled = enabled,
-                                trackConfiguration = magneticTrack,
-                                minimumValueContent = { SliderDemoSymbol(showWaves = false) },
-                                maximumValueContent = { SliderDemoSymbol(showWaves = true) },
-                            )
-                        },
-                    )
-                    GlasmioListRow(
-                        title = "Balance · ${(balance * 100).roundToInt()}",
+                    ) {
+                        GlasmioSlider(
+                            magneticValue, { magneticValue = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Ticks", BenchmarkAction.DRAG_REVERSAL, 14).semantics { contentDescription = "Continuous slider with ticks" },
+                            enabled = enabled,
+                            trackConfiguration = magneticTrack,
+                            minimumValueContent = { SliderDemoSymbol(showWaves = false) },
+                            maximumValueContent = { SliderDemoSymbol(showWaves = true) },
+                        )
+                    }
+                    IsolatedSliderRow(
+                        label = { "Balance · ${(balance * 100).roundToInt()}" },
                         enabled = enabled,
-                        adjustment = {
-                            GlasmioSlider(
-                                balance, { balance = it },
-                                Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Balance", BenchmarkAction.DRAG_REVERSAL, 15).semantics { contentDescription = "Balance slider" },
-                                valueRange = -1f..1f,
-                                enabled = enabled,
-                                trackConfiguration = balanceTrack,
-                                sliderStyle = GlasmioSliderStyle.Thumbless,
-                            )
-                        },
-                    )
+                    ) {
+                        GlasmioSlider(
+                            balance, { balance = it },
+                            Modifier.fillMaxWidth().benchmarkTarget("Controls:Slider:Balance", BenchmarkAction.DRAG_REVERSAL, 15).semantics { contentDescription = "Balance slider" },
+                            valueRange = -1f..1f,
+                            enabled = enabled,
+                            trackConfiguration = balanceTrack,
+                            sliderStyle = GlasmioSliderStyle.Thumbless,
+                        )
+                    }
                 }
             }
         }
@@ -3283,6 +3284,14 @@ private fun WaterExercise(lab: WaterLab) {
                         }
                     }
                     visitTouch("Back", 350, "Home")
+                    if (lab.observed != "Home") {
+                        (context as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+                        delay(400)
+                        if (lab.observed != "Home") {
+                            lab.route = "Home"
+                            delay(400)
+                        }
+                    }
                 }
                 checkpoint("touch_catalog")
 
@@ -3305,7 +3314,7 @@ private fun WaterExercise(lab: WaterLab) {
                 lab.darkOverride = null
                 checkpoint("theme_flip")
 
-                // 5. Automatic 4-way Menu Glass A/B Isolation (one-tap, no manual testing required!)
+                // 5. Automatic 4-way Menu Glass A/B Isolation (one-click, no manual testing required!)
                 BenchmarkTelemetryStore.resetIsolationResults()
                 val isoModes = listOf(
                     Triple("A:Full", false, false to false),
@@ -3342,13 +3351,7 @@ private fun WaterExercise(lab: WaterLab) {
                         val p1 = ProcSelfReader.quickSnapshot()
                         val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
                         val nat1 = android.os.Debug.getNativeHeapAllocatedSize()
-                        val matching = FrameDiagnostics.groupSummaries().filter { it.name.startsWith("$stageName/") }
-                        val totalFrames = matching.sumOf { it.sampleCount }
-                        val lateFrames = matching.sumOf { it.lateCount }
-                        val p95Ms = matching.maxOfOrNull { it.p95Ms } ?: 0f
-                        val worstRawMs = matching.maxOfOrNull { it.maxRawMs } ?: 0f
-                        val worstCmdMs = matching.maxOfOrNull { it.cmdMaxMs } ?: 0f
-                        val worstGpuMs = matching.maxOfOrNull { it.gpuMaxMs } ?: 0f
+                        val phaseSum = FrameDiagnostics.phaseSummaryForStagePrefix(stageName)
                         val gd = g1 - g0
                         val gKb0 = mem0.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
                         val gKb1 = mem1.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
@@ -3374,15 +3377,19 @@ private fun WaterExercise(lab: WaterLab) {
                                 morphDrawMs = gd.morphDrawNs / 1e6f,
                                 morphPeakMs = g1.morphPeakDrawNs / 1e6f,
                                 liveRenderersEnd = g1.liveMorphRenderers,
-                                lateFrames = lateFrames,
-                                totalFrames = totalFrames,
-                                p95Ms = p95Ms,
-                                worstRawMs = worstRawMs,
-                                worstAnimMs = 0f,
-                                worstLayoutMs = 0f,
-                                worstDrawMs = 0f,
-                                worstCommandsMs = worstCmdMs,
-                                worstGpuMs = worstGpuMs,
+                                lateFrames = phaseSum.lateFrames,
+                                totalFrames = phaseSum.totalFrames,
+                                p95Ms = phaseSum.p95Ms,
+                                worstRawMs = phaseSum.worstRawMs,
+                                worstAnimMs = phaseSum.worstAnimMs,
+                                worstLayoutMs = phaseSum.worstLayoutMs,
+                                worstDrawMs = phaseSum.worstDrawMs,
+                                worstCommandsMs = phaseSum.worstCommandsMs,
+                                worstGpuMs = phaseSum.worstGpuMs,
+                                morphMatMs = gd.morphDrawMaterialNs / 1e6f,
+                                morphFgRecMs = gd.morphDrawFgRecordNs / 1e6f,
+                                morphPortalMs = gd.morphDrawPortalNs / 1e6f,
+                                morphSrcFgMs = gd.morphDrawSourceFgNs / 1e6f,
                             ),
                         )
                     }
@@ -3394,6 +3401,88 @@ private fun WaterExercise(lab: WaterLab) {
                 }
                 checkpoint("menu_ab_isolation")
 
+                // 6. Automatic 4-way Cascade Submenu Leak A/B (isolates exact source of +libc_malloc growth)
+                BenchmarkTelemetryStore.resetCascadeIsolationResults()
+                val cascadeModes = listOf(
+                    Triple("Cascade A:Full", false, false to false),
+                    Triple("Cascade B:NoFieldTex", false, true to false),
+                    Triple("Cascade C:NoMorph", true, false to false),
+                    Triple("Cascade D:NoGlassFX", false, false to true),
+                )
+                try {
+                    lab.touring = true
+                    lab.route = "Menus"
+                    delay(600)
+                    for ((cLabel, noMorph, rest) in cascadeModes) {
+                        val (noField, noFx) = rest
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = noMorph
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = noField
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = noFx
+                        System.gc(); System.runFinalization(); delay(250)
+                        stage("Leak $cLabel")
+                        val g0 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val vma0 = ProcSelfReader.readMapBucketsBytes()
+                        val p0 = ProcSelfReader.quickSnapshot()
+                        val mem0 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat0 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val opens = 3
+                        val cascadePath = listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Newest First")
+                        repeat(opens) {
+                            lab.menu = 2
+                            delay(560L)
+                            for (stepId in cascadePath) {
+                                val waitMs = if (stepId.startsWith("MenuItem:") || stepId.startsWith("SubMenuItem:1:")) 460L else 280L
+                                if (!tapObserved(stepId, timeoutMs = 1_800L, waitAfterMs = waitMs)) break
+                            }
+                            lab.menu = 0
+                            delay(420L)
+                        }
+                        System.gc(); System.runFinalization(); delay(300)
+                        val g1 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val vma1 = ProcSelfReader.readMapBucketsBytes()
+                        val p1 = ProcSelfReader.quickSnapshot()
+                        val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat1 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val gd = g1 - g0
+                        val gKb0 = mem0.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val gKb1 = mem1.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val natDeltaMb = (nat1 - nat0) / (1024f * 1024f)
+                        BenchmarkTelemetryStore.recordCascadeIsolationResult(
+                            CascadeLeakIsolationResult(
+                                mode = cLabel,
+                                opens = opens,
+                                nativeDeltaMb = natDeltaMb,
+                                nativePerOpenMb = natDeltaMb / opens,
+                                nativeAllocDeltaMb = p1.nativeHeapAllocMb - p0.nativeHeapAllocMb,
+                                nativeFreeDeltaMb = p1.nativeHeapFreeMb - p0.nativeHeapFreeMb,
+                                nativeArenaDeltaMb = p1.nativeHeapSizeMb - p0.nativeHeapSizeMb,
+                                libcMallocDeltaMb = p1.libcMallocMb - p0.libcMallocMb,
+                                devMaliDeltaMb = p1.devMaliMb - p0.devMaliMb,
+                                memfdDeltaMb = p1.memfdMb - p0.memfdMb,
+                                pssDeltaMb = (mem1.totalPss - mem0.totalPss) / 1024f,
+                                graphicsDeltaMb = (gKb1 - gKb0) / 1024f,
+                                fdDelta = if (p0.openFd >= 0 && p1.openFd >= 0) p1.openFd - p0.openFd else 0,
+                                fieldAllocs = gd.fieldBitmapsAllocated,
+                                fieldReplaced = gd.fieldBitmapsReplaced,
+                                fieldClearedNull = gd.fieldBitmapsCleared,
+                                fieldMb = gd.fieldBitmapBytes / (1024f * 1024f),
+                                sdfBuilds = gd.sdfBuilds,
+                                renderEffects = gd.renderEffectsCreated,
+                                rawShaders = gd.rawShaderCompiles,
+                                morphFrames = gd.morphFramesDrawn,
+                                liveRenderersEnd = g1.liveMorphRenderers,
+                                topVmaDeltas = ProcSelfReader.formatTopVmaDeltas(vma0, vma1),
+                            ),
+                        )
+                    }
+                } finally {
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = false
+                    lab.menu = 0
+                }
+                checkpoint("cascade_leak_ab")
+
                 checkpoint("finish")
                 val acceleration = view.isHardwareAccelerated
                 val shader = isRuntimeShaderSupported()
@@ -3404,7 +3493,7 @@ private fun WaterExercise(lab: WaterLab) {
                 val avgCpuPct = totalCpuMs * 100f / totalElapsedMs
                 val peakNativeMb = peakNative / (1024f * 1024f)
                 val fullReport = report + "\n" + coverage +
-                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-TAP) · in-process MotionEvent dispatch + 4-way Menu Glass A/B\n" +
+                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-CLICK v6) · in-process MotionEvent dispatch + Menu FPS A/B + Cascade Leak A/B\n" +
                     "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader " +
                     "total_elapsed_ms=$totalElapsedMs avg_cpu_percent=${String.format(java.util.Locale.US, "%.1f", avgCpuPct)} peak_native_mb=${String.format(java.util.Locale.US, "%.1f", peakNativeMb)} counters=cumulative\n" +
                     log.toString()
@@ -3509,3 +3598,69 @@ private fun WaterExercise(lab: WaterLab) {
         FrameDiagnostics.reset()
     }
 }
+
+@Composable
+private fun WaterGlassIdlePrewarm(
+    backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop,
+    isDark: Boolean,
+    glassDiffusion: Float,
+) {
+    if (!io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported()) return
+    var step by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        delay(220L)
+        withFrameNanos { }
+        step = 1
+        delay(120L)
+        withFrameNanos { }
+        step = 2
+        delay(120L)
+        withFrameNanos { }
+        step = 3
+    }
+    if (step !in 1..2) return
+    Box(
+        Modifier
+            .size(2.dp)
+            .alpha(0.004f)
+            .let { base ->
+                if (step == 1) {
+                    base.drawPlainBackdrop(
+                        backdrop = backdrop,
+                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        effects = {
+                            warmupNativeSheetGlass(isDark = isDark, glassDiffusion = glassDiffusion)
+                        },
+                    )
+                } else {
+                    base.drawPlainBackdrop(
+                        backdrop = backdrop,
+                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        effects = {
+                            nativeControlLens(
+                                style = NativeControlLensStyle.SwitchThumb,
+                                liftProgress = 0.5f,
+                                isDark = isDark,
+                            )
+                        },
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+private fun IsolatedSliderRow(
+    label: () -> String,
+    enabled: Boolean,
+    showTopSeparator: Boolean = true,
+    slider: @Composable () -> Unit,
+) {
+    GlasmioListRow(
+        title = label(),
+        enabled = enabled,
+        showTopSeparator = showTopSeparator,
+        adjustment = slider,
+    )
+}
+

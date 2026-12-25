@@ -36,7 +36,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -405,9 +405,13 @@ private fun ColorChannelSlider(
     val lensOverlay = rememberSheetControlLensOverlay()
     val lensSource = rememberControlLensSource(active = useGlass)
     val thumbBackdrop = rememberCombinedBackdrop(lensSource.backdrop, trackBackdrop)
-    BoxWithConstraints(
+    var widthPx by remember { mutableIntStateOf(0) }
+    val knobPx = minOf(with(density) { 34.dp.roundToPx() }, widthPx)
+    val travelPx = (widthPx - knobPx).coerceAtLeast(0)
+    Box(
         modifier.swipeBackExcluded()
             .height(34.dp)
+            .onSizeChanged { if (it.width != widthPx) widthPx = it.width }
             .then(lensSource.modifier)
             .then(lensOverlay?.anchorModifier ?: Modifier)
             .progressSemantics(if (alphaChannel) value else (value * 255f).roundToInt().toFloat(),
@@ -424,8 +428,6 @@ private fun ColorChannelSlider(
                 }
             },
     ) {
-        val knobPx = minOf(with(density) { 34.dp.roundToPx() }, constraints.maxWidth)
-        val travelPx = constraints.maxWidth - knobPx
         Box(
             Modifier
                 .fillMaxSize()

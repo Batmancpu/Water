@@ -41,43 +41,29 @@ internal fun GlasmioDiagnosticReportRow() {
     val lab = LocalWaterLab.current
     if (lab != null) {
         GlasmioListRow(
-            "Start Full Diagnostic (One-Tap)",
-            subtitle = "Runs EVERYTHING automatically: full touch stress + 4-way Menu Glass A/B + shader/proc profiler + auto-saves .txt report",
+            "Start Full Diagnostic",
+            subtitle = if (lab.running) "Running: ${lab.label}"
+            else "One click: full touch stress + Menu FPS A/B + Cascade Leak A/B + R8-safe shader profiler + auto-saves .txt",
             showTopSeparator = true,
             showDisclosure = true,
+            enabled = !lab.running,
             onClick = {
                 lab.menuIsolationOnly = false
                 lab.realTouch = true
                 lab.running = true
             },
         )
-    }
-    var profilerStatus by remember { mutableStateOf("Optional · saves locally to app-private storage; never uploads") }
-    GlasmioListRow(
-        "Create diagnostic report",
-        subtitle = "Instant local v5 snapshot with glass counters, shader callers, and recent menu opens",
-        showTopSeparator = true,
-        showDisclosure = true,
-        onClick = {
-            val collected = collectDiagnosticSnapshot(context)
-            snapshot = collected
-            report = formatDiagnosticReport(collected)
-        },
-    )
-    if (Build.VERSION.SDK_INT >= 35) {
+    } else {
         GlasmioListRow(
-            "Capture native heap profile (API 35+)",
-            subtitle = profilerStatus,
+            "Start Full Diagnostic",
+            subtitle = "Local v6 diagnostic snapshot with glass counters, shader callers, and recent menu opens",
             showTopSeparator = true,
             showDisclosure = true,
-            onClick = { LocalProfiler.requestNativeHeapProfile(context) { profilerStatus = it } },
-        )
-        GlasmioListRow(
-            "Capture system trace (API 35+)",
-            subtitle = "Optional local Perfetto trace; no network",
-            showTopSeparator = true,
-            showDisclosure = true,
-            onClick = { LocalProfiler.requestSystemTrace(context) { profilerStatus = it } },
+            onClick = {
+                val collected = collectDiagnosticSnapshot(context)
+                snapshot = collected
+                report = formatDiagnosticReport(collected)
+            },
         )
     }
     report?.let { contents ->
@@ -136,7 +122,7 @@ internal fun WaterReportDialog(
     androidx.compose.runtime.key(contents) {
         AlertDialog(
             onDismissRequest = { close() },
-            title = { Text("Local diagnostic report v4") },
+            title = { Text("Local diagnostic report v6") },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                     Text(contents)

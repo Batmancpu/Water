@@ -60,6 +60,36 @@ internal data class MenuIsolationResult(
     val worstDrawMs: Float,
     val worstCommandsMs: Float,
     val worstGpuMs: Float,
+    val morphMatMs: Float = 0f,
+    val morphFgRecMs: Float = 0f,
+    val morphPortalMs: Float = 0f,
+    val morphSrcFgMs: Float = 0f,
+)
+
+internal data class CascadeLeakIsolationResult(
+    val mode: String,
+    val opens: Int,
+    val nativeDeltaMb: Float,
+    val nativePerOpenMb: Float,
+    val nativeAllocDeltaMb: Float,
+    val nativeFreeDeltaMb: Float,
+    val nativeArenaDeltaMb: Float,
+    val libcMallocDeltaMb: Float,
+    val devMaliDeltaMb: Float,
+    val memfdDeltaMb: Float,
+    val pssDeltaMb: Float,
+    val graphicsDeltaMb: Float,
+    val fdDelta: Int,
+    val fieldAllocs: Long,
+    val fieldReplaced: Long,
+    val fieldClearedNull: Long,
+    val fieldMb: Float,
+    val sdfBuilds: Long,
+    val renderEffects: Long,
+    val rawShaders: Long,
+    val morphFrames: Long,
+    val liveRenderersEnd: Long,
+    val topVmaDeltas: String,
 )
 
 internal data class MenuOpenTrace(
@@ -88,6 +118,7 @@ internal object BenchmarkTelemetryStore {
 
     private val checkpoints = ArrayList<CheckpointRecord>(32)
     private val isolationResults = ArrayList<MenuIsolationResult>(8)
+    private val cascadeIsolationResults = ArrayList<CascadeLeakIsolationResult>(8)
     private val userMenuTraces = ArrayDeque<MenuOpenTrace>(MAX_USER_MENU_TRACES)
 
     private var activeMenuKind: String? = null
@@ -117,6 +148,16 @@ internal object BenchmarkTelemetryStore {
     }
 
     fun isolationResults(): List<MenuIsolationResult> = synchronized(lock) { isolationResults.toList() }
+
+    fun resetCascadeIsolationResults() = synchronized(lock) {
+        cascadeIsolationResults.clear()
+    }
+
+    fun recordCascadeIsolationResult(result: CascadeLeakIsolationResult) = synchronized(lock) {
+        cascadeIsolationResults.add(result)
+    }
+
+    fun cascadeIsolationResults(): List<CascadeLeakIsolationResult> = synchronized(lock) { cascadeIsolationResults.toList() }
 
     fun userMenuTraces(): List<MenuOpenTrace> = synchronized(lock) { userMenuTraces.toList() }
 
@@ -174,7 +215,7 @@ internal object BenchmarkTelemetryStore {
 
     fun formatIsolationTable(results: List<MenuIsolationResult>): String = buildString {
         if (results.isEmpty()) {
-            appendLine("not run yet (tap 'Run Menu Glass A/B Isolation' in Settings -> Diagnostics)")
+            appendLine("not run yet (tap 'Start Full Diagnostic')")
             return@buildString
         }
         results.forEach { r ->
@@ -187,11 +228,31 @@ internal object BenchmarkTelemetryStore {
                     "raw_sh=${r.rawShaders}(${fmt1(r.shaderCompileMs)}ms) " +
                     "sdf=${r.sdfBuilds}(${fmt1(r.sdfMs)}ms) " +
                     "fx=${r.renderEffects} " +
-                    "morph_draw=${r.morphFrames}f/${fmt1(r.morphDrawMs)}ms(peak=${fmt2(r.morphPeakMs)}ms) " +
+                    "morph_draw=${r.morphFrames}f/${fmt1(r.morphDrawMs)}ms(peak=${fmt2(r.morphPeakMs)}ms mat=${fmt1(r.morphMatMs)} fg=${fmt1(r.morphFgRecMs)} prt=${fmt1(r.morphPortalMs)} src=${fmt1(r.morphSrcFgMs)}) " +
                     "live_rend=${r.liveRenderersEnd} " +
                     "late=${r.lateFrames}/${r.totalFrames} p95=${fmt2(r.p95Ms)}ms " +
                     "max[raw=${fmt1(r.worstRawMs)} anim=${fmt1(r.worstAnimMs)} lay=${fmt1(r.worstLayoutMs)} " +
                     "drw=${fmt1(r.worstDrawMs)} cmd=${fmt1(r.worstCommandsMs)} gpu=${fmt1(r.worstGpuMs)}]",
+            )
+        }
+    }
+
+    fun formatCascadeIsolationTable(results: List<CascadeLeakIsolationResult>): String = buildString {
+        if (results.isEmpty()) {
+            appendLine("not run yet (tap 'Start Full Diagnostic')")
+            return@buildString
+        }
+        results.forEach { r ->
+            appendLine(
+                "${r.mode} opens=${r.opens} " +
+                    "nat=${signed(r.nativeDeltaMb)}MB(${signed(r.nativePerOpenMb)}/open) " +
+                    "arena=${signed(r.nativeArenaDeltaMb)}MB alloc=${signed(r.nativeAllocDeltaMb)}MB free=${signed(r.nativeFreeDeltaMb)}MB " +
+                    "malloc=${signed(r.libcMallocDeltaMb)}MB mali=${signed(r.devMaliDeltaMb)}MB memfd=${signed(r.memfdDeltaMb)}MB " +
+                    "pss=${signed(r.pssDeltaMb)}MB gfx=${signed(r.graphicsDeltaMb)}MB fd=${if (r.fdDelta >= 0) "+" else ""}${r.fdDelta} " +
+                    "field=${r.fieldAllocs}(rep=${r.fieldReplaced},clr=${r.fieldClearedNull},${fmt1(r.fieldMb)}MB) " +
+                    "sdf=${r.sdfBuilds} fx=${r.renderEffects} raw_sh=${r.rawShaders} " +
+                    "morph=${r.morphFrames}f live_rend=${r.liveRenderersEnd} " +
+                    "vma_delta=[${r.topVmaDeltas}]",
             )
         }
     }

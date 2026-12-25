@@ -273,7 +273,7 @@ object SharedRuntimeShaderPool {
             val elapsed = (System.nanoTime() - start).coerceAtLeast(0L)
             GlassTelemetry.rawShaderCompiles.incrementAndGet()
             GlassTelemetry.rawShaderCompileNs.addAndGet(elapsed)
-            GlassTelemetry.recordShaderCompile("aux:" + GlassTelemetry.callerLabel(), elapsed)
+            GlassTelemetry.recordShaderCompile("aux:" + GlassTelemetry.callerLabel(source), elapsed)
             cache[source] = it
         }
     }

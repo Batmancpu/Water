@@ -509,6 +509,45 @@ internal object FrameDiagnostics {
         )
     }
 
+    fun phaseSummaryForStagePrefix(prefix: String): WindowFrameSummary = synchronized(lock) {
+        if (count == 0) {
+            return@synchronized WindowFrameSummary(0, 0, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        }
+        val matching = ArrayList<Long>()
+        var late = 0
+        var wRaw = 0L; var wAnim = 0L; var wLay = 0L; var wDraw = 0L; var wCmd = 0L; var wGpu = 0L
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            val sName = stageNames.getOrElse(stageIdPerSample[k]) { "Other" }
+            if (!sName.startsWith(prefix)) continue
+            val d = durationsNanos[k]
+            matching.add(d)
+            if (d > periodsNanos[k]) late++
+            if (rawNanos[k] > wRaw) wRaw = rawNanos[k]
+            if (animNanos[k] > wAnim) wAnim = animNanos[k]
+            if (layoutNanos[k] > wLay) wLay = layoutNanos[k]
+            if (drawNanos[k] > wDraw) wDraw = drawNanos[k]
+            if (commandsNanos[k] > wCmd) wCmd = commandsNanos[k]
+            if (gpuNanos[k] > wGpu) wGpu = gpuNanos[k]
+        }
+        if (matching.isEmpty()) {
+            return@synchronized WindowFrameSummary(0, 0, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        }
+        matching.sort()
+        val p95Idx = (ceil(0.95 * matching.size).toInt() - 1).coerceIn(0, matching.lastIndex)
+        WindowFrameSummary(
+            totalFrames = matching.size,
+            lateFrames = late,
+            p95Ms = matching[p95Idx] / 1e6f,
+            worstRawMs = wRaw / 1e6f,
+            worstAnimMs = wAnim / 1e6f,
+            worstLayoutMs = wLay / 1e6f,
+            worstDrawMs = wDraw / 1e6f,
+            worstCommandsMs = wCmd / 1e6f,
+            worstGpuMs = wGpu / 1e6f,
+        )
+    }
+
     fun groupSummaries(): List<BudgetVerdict> = synchronized(lock) {
         if (count == 0) return@synchronized emptyList()
         val groups = LinkedHashMap<Int, MutableList<Int>>()
