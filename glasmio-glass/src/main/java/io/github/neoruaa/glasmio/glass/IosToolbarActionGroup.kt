@@ -480,7 +480,8 @@ class GlasmioMenuAnchorState constructor() {
         sourceUsesShadowLift = true
         sourceUsesInnerShadows = true
         acquiredBounds = null
-        shaderPrograms = null
+        // Keep shaderPrograms (thread-local SharedLiquidMenuShaderPrograms) so subsequent opens
+        // reuse prewarmed programs without recompiling.
         isAcquired = false
     }
 }

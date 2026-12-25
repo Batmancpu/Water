@@ -389,6 +389,13 @@ class GlassMorphRenderer(
         nativeFilterScope.reset()
         atlasPasses?.release()
         atlasPasses = null
+        source.renderEffect = null
+        refracted.renderEffect = null
+        material.renderEffect = null
+        atlasBacking?.renderEffect = null
+        highlightPaint.shader = null
+        sourceEffect = null
+        sourceEffectRadius = Dp.Unspecified
         releaseOwnedEffectLayers()
         refractedBacking.reset()
         completedBacking.reset()

@@ -6,6 +6,7 @@ import android.graphics.RuntimeShader
 import android.graphics.RuntimeXfermode
 import android.os.Build
 import androidx.annotation.RequiresApi
+import io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -234,6 +235,14 @@ class NavigationInnerShadowRenderer(
         effectHighlight = null
         effectHighlightClearFraction = null
         cachedEffect = null
+        if (isRuntimeShaderSupported()) {
+            maskShaders.forEach { (fieldSource, shader) ->
+                if (fieldSource != null) runCatching { bindLiquidMenuField(shader, null) }
+            }
+            effectShaders.forEach { (fieldSource, shader) ->
+                if (fieldSource != null) runCatching { bindLiquidMenuField(shader, null) }
+            }
+        }
         maskShaders.clear()
         effectShaders.clear()
         lastMaskShader = null

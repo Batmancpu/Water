@@ -65,14 +65,16 @@ class NavigationGlassUnionShape(
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         outline.createOutline(size, layoutDirection, density)
 
-    private var scaledFieldScale = 1f
-    private var scaledField: NativeGlassFilterField? = null
+    private var scaledFieldScaleA = Float.NaN
+    private var scaledFieldA: NativeGlassFilterField? = null
+    private var scaledFieldScaleB = Float.NaN
+    private var scaledFieldB: NativeGlassFilterField? = null
 
     internal fun nativeField(samplingScale: Float = 1f): NativeGlassFilterField {
         val s = samplingScale.coerceAtLeast(.0001f)
         if (s == 1f) return opticalField
-        val existing = scaledField
-        if (existing != null && scaledFieldScale == s) return existing
+        scaledFieldA?.let { if (scaledFieldScaleA == s) return it }
+        scaledFieldB?.let { if (scaledFieldScaleB == s) return it }
         val bounds = FloatArray(packedBounds.size) { packedBounds[it] * s }
         val radii = FloatArray(packedRadii.size) { packedRadii[it] * s }
         val scaledSmoothness = smoothness * s
@@ -84,9 +86,32 @@ class NavigationGlassUnionShape(
                 shader.setFloatUniform("compoundSmoothness", scaledSmoothness)
             }
         }.also {
-            scaledFieldScale = s
-            scaledField = it
+            scaledFieldScaleB = scaledFieldScaleA
+            scaledFieldB = scaledFieldA
+            scaledFieldScaleA = s
+            scaledFieldA = it
         }
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NavigationGlassUnionShape) return false
+        return outline == other.outline &&
+            smoothness == other.smoothness &&
+            minimumDimension == other.minimumDimension &&
+            elements.size == other.elements.size &&
+            packedBounds.contentEquals(other.packedBounds) &&
+            packedRadii.contentEquals(other.packedRadii)
+    }
+
+    override fun hashCode(): Int {
+        var result = outline.hashCode()
+        result = 31 * result + smoothness.hashCode()
+        result = 31 * result + minimumDimension.hashCode()
+        result = 31 * result + elements.size
+        result = 31 * result + packedBounds.contentHashCode()
+        result = 31 * result + packedRadii.contentHashCode()
+        return result
     }
 
     /** CPU counterpart of the shader, including its unnormalized mixed normal. */

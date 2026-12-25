@@ -3044,7 +3044,7 @@ private fun WaterExercise(lab: WaterLab) {
                                     }
                                 }
                                 lab.menu = 0
-                                delay(320)
+                                delay(400)
                                 if (idx == 0) checkpoint("menus_cascade_0")
                                 else if (idx == 1) checkpoint("menus_cascade_1")
                             }
@@ -3058,10 +3058,11 @@ private fun WaterExercise(lab: WaterLab) {
                             }
                             tapObserved("Menus:Popover:NoteField", waitAfterMs = 240L)
                             lab.menu = 0
-                            delay(340)
+                            delay(400)
                             checkpoint("menus_popover")
                             System.gc()
-                            delay(150)
+                            System.runFinalization()
+                            delay(300)
                             checkpoint("touch_menus_all")
                         }
                         "Messages" -> {

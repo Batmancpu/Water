@@ -11,7 +11,7 @@ class RuntimeShaderPoolTest {
     private class FakeShader(val source: String) : RuntimeShader {
         val floats = mutableMapOf<String, FloatArray>()
         val ints = mutableMapOf<String, IntArray>()
-        val declared: Map<String, Int>? = RuntimeShaderPool.uniformSlots(source)?.associate { it.name to it.count }
+        val declared: Map<String, Int>? = RuntimeShaderPool.parseUniforms(source, allowSmoothedField = true)?.slots?.associate { it.name to it.count }
 
         private fun checkSize(name: String, count: Int) {
             val expected = declared?.get(name) ?: throw IllegalArgumentException("unknown uniform $name")
@@ -127,5 +127,33 @@ class RuntimeShaderPoolTest {
         val third = cache()
         assertNotSame(shader, third.obtainRuntimeShader("key", source))
         assertEquals(2, compiled)
+    }
+
+    @Test
+    fun reusedSmoothedFieldProgramResetsChildShaderOnReleaseAndAcquire() {
+        val smoothedSource = """
+            uniform shader content;
+            uniform shader smoothedField;
+            uniform float a;
+            half4 main(float2 p) { return content.eval(p); }
+        """.trimIndent()
+        val contourSource = "uniform shader contour; uniform float a;"
+        val resets = mutableListOf<String>()
+        val pool = RuntimeShaderPool(resetChildShader = { _, name ->
+            resets += name
+            true
+        })
+        val shader = FakeShader(smoothedSource)
+        pool.release(smoothedSource, shader)
+        assertEquals(listOf("smoothedField"), resets)
+        val reused = pool.acquire(smoothedSource)
+        assertSame(shader, reused)
+        assertEquals(listOf("smoothedField", "smoothedField"), resets)
+        assertNull(RuntimeShaderPool.parseUniforms(contourSource, allowSmoothedField = true))
+
+        val rejectingPool = RuntimeShaderPool(resetChildShader = { _, _ -> false })
+        rejectingPool.release(smoothedSource, shader)
+        assertEquals(0, rejectingPool.idleCount)
+        assertNull(rejectingPool.acquire(smoothedSource))
     }
 }

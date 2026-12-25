@@ -2,6 +2,7 @@ package io.github.neoruaa.glasmio.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -156,13 +157,16 @@ fun GlasmioMessageContextMenu(
             val dimmingLayer = rememberLayerBackdrop()
             val materialBackdrop = rememberSharedGlassBackdrop(popupBackdrop, dimmingLayer)
             Box(Modifier.fillMaxSize().onGloballyPositioned { popupOrigin = it.localToScreen(Offset.Zero) }) {
-                Box(Modifier.matchParentSize().testTag("messageContextScrim")
+                Box(Modifier.matchParentSize()
                     .layerBackdrop(dimmingLayer)
                     .drawWithContent {
                         drawContent()
                         // UIColor._alertControllerDimmingViewColor's default and dark traits.
-                        drawRect(Color.Black.copy(alpha = (if (colors.isDark) 0.48f else 0.20f) * progress.value.coerceIn(0f, 1f)))
-                    }
+                        drawRect(Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.20f))
+                    })
+                Box(Modifier.matchParentSize().testTag("messageContextScrim")
+                    .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.48f else 0.20f))
                     .clickable(interactionSource = null, indication = null) { currentExpandedChange(false) })
                 val origin = popupOrigin
                 if (origin != null) {

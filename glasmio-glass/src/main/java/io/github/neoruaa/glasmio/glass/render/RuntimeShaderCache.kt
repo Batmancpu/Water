@@ -65,17 +65,19 @@ internal class RuntimeShaderCacheImpl(
  * this parser does not recognize are never shared; their owners compile as before.
  */
 internal class RuntimeShaderPool(
-    private val capacity: Int = 48,
+    private val capacity: Int = 64,
     private val perSource: Int = 4,
+    private val resetChildShader: ((RuntimeShader, String) -> Boolean)? = null,
 ) {
     internal class Slot(val name: String, val count: Int, val integer: Boolean)
+    internal class ParsedUniforms(val slots: List<Slot>, val childShaders: List<String> = emptyList())
 
     // Access order: the least recently used source is evicted first.
     private val idle = LinkedHashMap<String, ArrayDeque<RuntimeShader>>(16, .75f, true)
     // Reset plans are parsed once per source and only when a program is actually reused,
     // never while a detaching scope releases its programs.
     private val plans = HashMap<String, Plan>()
-    private class Plan(val slots: List<Slot>?)
+    private class Plan(val parsed: ParsedUniforms?)
     private var size = 0
 
     internal val idleCount: Int get() = size
@@ -86,11 +88,14 @@ internal class RuntimeShaderPool(
         size--
         if (shaders.isEmpty()) idle.remove(source)
         if (plans.size >= MaximumPlans && source !in plans) plans.clear()
-        val slots = plans.getOrPut(source) { Plan(uniformSlots(source)) }.slots ?: return null
+        val parsed = plans.getOrPut(source) { Plan(parseUniforms(source, resetChildShader != null)) }.parsed ?: return null
         return try {
-            for (slot in slots) {
+            for (slot in parsed.slots) {
                 if (slot.integer) shader.setIntUniform(slot.name, IntArray(slot.count))
                 else shader.setFloatUniform(slot.name, FloatArray(slot.count))
+            }
+            for (child in parsed.childShaders) {
+                if (resetChildShader?.invoke(shader, child) != true) return null
             }
             shader
         } catch (_: RuntimeException) {
@@ -101,7 +106,10 @@ internal class RuntimeShaderPool(
 
     fun release(source: String, shader: RuntimeShader) {
         if (plans.size >= MaximumPlans && source !in plans) plans.clear()
-        if (plans.getOrPut(source) { Plan(uniformSlots(source)) }.slots == null) return
+        val parsed = plans.getOrPut(source) { Plan(parseUniforms(source, resetChildShader != null)) }.parsed ?: return
+        for (child in parsed.childShaders) {
+            if (resetChildShader?.invoke(shader, child) != true) return
+        }
         val shaders = idle[source] ?: ArrayDeque<RuntimeShader>().also { idle[source] = it }
         if (shaders.size >= perSource || shaders.any { it === shader }) return
         while (size >= capacity) {
@@ -161,7 +169,13 @@ internal class RuntimeShaderPool(
         }
 
         /** Zero-reset plan for a shareable source, or null when it must not be shared. Linear time. */
-        internal fun uniformSlots(source: String): List<Slot>? {
+        internal fun uniformSlots(source: String): List<Slot>? =
+            parseUniforms(source, allowSmoothedField = false)?.slots
+
+        internal fun parseUniforms(
+            source: String,
+            allowSmoothedField: Boolean = false,
+        ): ParsedUniforms? {
             val code = withoutComments(source)
             var layout = hasWord(code, "layout", 0)
             while (layout >= 0) {
@@ -171,6 +185,7 @@ internal class RuntimeShaderPool(
                 layout = hasWord(code, "layout", layout + 6)
             }
             val slots = ArrayList<Slot>()
+            val childShaders = ArrayList<String>()
             var at = hasWord(code, "uniform", 0)
             while (at >= 0) {
                 val end = code.indexOf(';', at + 7)
@@ -181,14 +196,19 @@ internal class RuntimeShaderPool(
                 val length = parts.groupValues[3].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 1
                 if (length <= 0) return null
                 when (type) {
-                    "shader" -> if (name != "content" || parts.groupValues[3].isNotEmpty()) return null
+                    "shader" -> when {
+                        name == "content" && parts.groupValues[3].isEmpty() -> Unit
+                        name == "smoothedField" && parts.groupValues[3].isEmpty() && allowSmoothedField ->
+                            childShaders += name
+                        else -> return null
+                    }
                     in floatSizes -> slots += Slot(name, floatSizes.getValue(type) * length, integer = false)
                     in intSizes -> slots += Slot(name, intSizes.getValue(type) * length, integer = true)
                     else -> return null
                 }
                 at = hasWord(code, "uniform", end + 1)
             }
-            return slots
+            return ParsedUniforms(slots, childShaders)
         }
     }
 }
@@ -202,7 +222,25 @@ object SharedRuntimeShaderPool {
     @JvmField val auxMisses = java.util.concurrent.atomic.AtomicLong(0L)
 
     private val pools = object : ThreadLocal<RuntimeShaderPool>() {
-        override fun initialValue(): RuntimeShaderPool = RuntimeShaderPool()
+        override fun initialValue(): RuntimeShaderPool = RuntimeShaderPool(
+            capacity = 64,
+            perSource = 4,
+            resetChildShader = { shader, name ->
+                if (name == "smoothedField" && isRuntimeShaderSupported()) {
+                    try {
+                        io.github.neoruaa.glasmio.glass.bindLiquidMenuField(
+                            shader.asAndroidRuntimeShader(),
+                            null,
+                        )
+                        true
+                    } catch (_: RuntimeException) {
+                        false
+                    }
+                } else {
+                    false
+                }
+            },
+        )
     }
 
     private val auxiliaryCaches = object : ThreadLocal<LinkedHashMap<String, android.graphics.RuntimeShader>>() {
