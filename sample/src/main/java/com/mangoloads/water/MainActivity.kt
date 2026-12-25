@@ -2968,10 +2968,10 @@ private fun WaterExercise(lab: WaterLab) {
                                                 delay(220)
                                             }
                                         }
-                                        var closed = tapObserved("ColorPicker:Close", timeoutMs = 2_600L, waitAfterMs = 450L)
+                                        var closed = tapObserved("ColorPicker:Close", timeoutMs = 2_800L, waitAfterMs = 600L)
                                         if (!closed) {
-                                            delay(250L)
-                                            closed = tapObserved("ColorPicker:Close", timeoutMs = 1_800L, waitAfterMs = 450L)
+                                            delay(350L)
+                                            closed = tapObserved("ColorPicker:Close", timeoutMs = 2_400L, waitAfterMs = 600L)
                                         }
                                         if (!closed) {
                                             log.appendLine("warn colorpicker_close_not_found")

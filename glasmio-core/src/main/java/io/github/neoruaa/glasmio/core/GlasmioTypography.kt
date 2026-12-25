@@ -243,3 +243,17 @@ private val dynamicTypeMetrics = arrayOf(
     arrayOf(56 to 66, 53 to 62, 50 to 59, 43 to 51, 47 to 56, 47 to 56, 44 to 52, 42 to 50, 38 to 46, 37 to 44, 34 to 41), // AX4
     arrayOf(60 to 70, 58 to 68, 56 to 66, 55 to 65, 53 to 62, 53 to 62, 51 to 60, 49 to 58, 44 to 52, 43 to 51, 40 to 48), // AX5
 )
+
+@Composable
+fun rememberGlasmioFontConfig(
+    bodyFamily: FontFamily = FontFamily.Default,
+    italicFamily: FontFamily? = null,
+    symbolTypeface: android.graphics.Typeface? = null,
+): GlasmioFontConfig = remember(bodyFamily, italicFamily, symbolTypeface) {
+    GlasmioFontConfig(
+        bodyFamily = bodyFamily,
+        italicFamily = italicFamily,
+        symbolTypeface = symbolTypeface,
+    )
+}
+

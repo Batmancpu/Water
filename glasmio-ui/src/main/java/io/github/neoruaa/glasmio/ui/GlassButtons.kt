@@ -97,9 +97,9 @@ import kotlin.math.tanh
 enum class GlasmioButtonSize { Small, Medium, Large }
 
 object GlasmioButtonDefaults {
-    val SmallHeight = 28.dp
-    val MediumHeight = 34.dp
-    val LargeHeight = 50.dp
+    val SmallHeight = GlasmioButtonTokens.Small.height
+    val MediumHeight = GlasmioButtonTokens.Medium.height
+    val LargeHeight = GlasmioButtonTokens.Large.height
 
     /** A null size respects the host theme's established control geometry. */
     fun height(size: GlasmioButtonSize?, dimensions: GlassDimensions): Dp = when (size) {
