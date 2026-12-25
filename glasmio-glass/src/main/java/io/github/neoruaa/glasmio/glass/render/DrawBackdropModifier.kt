@@ -465,6 +465,8 @@ private class DrawBackdropNode(
     private var dynamicRangeObservation: (() -> Unit)? = null
     private val layerHeadroomTracker = NativeGlassLayerHeadroomTracker()
     private var pendingLayerRecreate = false
+    private var lastMeasuredW = 0
+    private var lastMeasuredH = 0
     private var luminanceSourceDirty = false
     private var luminanceLogicalSize = Size.Zero
     private var luminanceLogicalDensity: Density = Density(1f)
@@ -863,6 +865,15 @@ private class DrawBackdropNode(
         constraints: Constraints
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
+        if (!luminanceOnly && placeable.width > 0 && placeable.height > 0) {
+            if (lastMeasuredW > 0 && lastMeasuredH > 0 &&
+                (lastMeasuredW != placeable.width || lastMeasuredH != placeable.height)
+            ) {
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.navGlassResizes.incrementAndGet()
+            }
+            lastMeasuredW = placeable.width
+            lastMeasuredH = placeable.height
+        }
         return layout(placeable.width, placeable.height) {
             if (luminanceOnly) placeable.place(IntOffset.Zero)
             else placeable.placeWithLayer(IntOffset.Zero, layerBlock = layoutLayerBlock)
@@ -1317,9 +1328,17 @@ private class DrawBackdropNode(
 
     private fun recreateBackdropLayers() {
         val graphicsContext = requireGraphicsContext()
-        graphicsLayer?.let(graphicsContext::releaseGraphicsLayer)
+        graphicsLayer?.let { layer ->
+            layer.renderEffect = null
+            graphicsContext.releaseGraphicsLayer(layer)
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropLayersReleased.incrementAndGet()
+        }
         graphicsLayer = graphicsContext.createGraphicsLayer()
-        atlasBackingLayer?.let(graphicsContext::releaseGraphicsLayer)
+        atlasBackingLayer?.let { layer ->
+            layer.renderEffect = null
+            graphicsContext.releaseGraphicsLayer(layer)
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropLayersReleased.incrementAndGet()
+        }
         atlasBackingLayer = null
         atlasPasses?.release()
         atlasPasses = null
@@ -1330,6 +1349,7 @@ private class DrawBackdropNode(
     }
 
     override fun onAttach() {
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropNodesCreated.incrementAndGet()
         val graphicsContext = requireGraphicsContext()
         graphicsLayer = graphicsContext.createGraphicsLayer()
         observeBackdropSource()
@@ -1368,6 +1388,7 @@ private class DrawBackdropNode(
     }
 
     override fun onDetach() {
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropNodesDetached.incrementAndGet()
         sourceObservation?.invoke()
         sourceObservation = null
         dynamicRangeObservation?.invoke()
@@ -1381,12 +1402,18 @@ private class DrawBackdropNode(
         releaseLuminanceLayers()
         val graphicsContext = requireGraphicsContext()
         graphicsLayer?.let { layer ->
+            layer.renderEffect = null
             graphicsContext.releaseGraphicsLayer(layer)
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropLayersReleased.incrementAndGet()
             graphicsLayer = null
         }
         atlasPasses?.release()
         atlasPasses = null
-        atlasBackingLayer?.let(graphicsContext::releaseGraphicsLayer)
+        atlasBackingLayer?.let { layer ->
+            layer.renderEffect = null
+            graphicsContext.releaseGraphicsLayer(layer)
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.backdropLayersReleased.incrementAndGet()
+        }
         atlasProducerLayer = null
         atlasBackingLayer = null
         consumerBacking.reset()

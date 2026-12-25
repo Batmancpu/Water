@@ -43,7 +43,7 @@ internal fun GlasmioDiagnosticReportRow() {
         GlasmioListRow(
             "Start Full Diagnostic",
             subtitle = if (lab.running) "Running: ${lab.label}"
-            else "One click: full touch stress + Menu FPS A/B + Cascade Leak A/B + R8-safe shader profiler + auto-saves .txt",
+            else "One click: full touch stress + Menu/Cascade/Submenu Deep A/B + phase percentiles + auto-saves .txt",
             showTopSeparator = true,
             showDisclosure = true,
             enabled = !lab.running,
@@ -56,7 +56,7 @@ internal fun GlasmioDiagnosticReportRow() {
     } else {
         GlasmioListRow(
             "Start Full Diagnostic",
-            subtitle = "Local v6 diagnostic snapshot with glass counters, shader callers, and recent menu opens",
+            subtitle = "Local v7 diagnostic snapshot with glass counters, shader callers, phase breakdown, and menu traces",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = {
@@ -122,7 +122,7 @@ internal fun WaterReportDialog(
     androidx.compose.runtime.key(contents) {
         AlertDialog(
             onDismissRequest = { close() },
-            title = { Text("Local diagnostic report v6") },
+            title = { Text("Local diagnostic report v7") },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                     Text(contents)

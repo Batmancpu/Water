@@ -1104,17 +1104,17 @@ internal class NativeGlassAtlasPasses(private val context: GraphicsContext) {
     }
 
     fun release() {
-        retained.forEach(context::releaseGraphicsLayer)
+        retained.forEach { it.renderEffect = null; context.releaseGraphicsLayer(it) }
         retained.clear()
-        tiles.forEach(context::releaseGraphicsLayer)
+        tiles.forEach { it.renderEffect = null; context.releaseGraphicsLayer(it) }
         tiles.clear()
-        sparseTiles.forEach(context::releaseGraphicsLayer)
+        sparseTiles.forEach { it.renderEffect = null; context.releaseGraphicsLayer(it) }
         sparseTiles.clear()
-        base?.let(context::releaseGraphicsLayer)
-        assembled?.let(context::releaseGraphicsLayer)
-        opticalLayer?.let(context::releaseGraphicsLayer)
-        controlSource?.let(context::releaseGraphicsLayer)
-        sceneInput?.let(context::releaseGraphicsLayer)
+        base?.let { it.renderEffect = null; context.releaseGraphicsLayer(it) }
+        assembled?.let { it.renderEffect = null; context.releaseGraphicsLayer(it) }
+        opticalLayer?.let { it.renderEffect = null; context.releaseGraphicsLayer(it) }
+        controlSource?.let { it.renderEffect = null; context.releaseGraphicsLayer(it) }
+        sceneInput?.let { it.renderEffect = null; context.releaseGraphicsLayer(it) }
         controlSource = null
         sceneInput = null
         base = null

@@ -110,6 +110,7 @@ class NavigationInnerShadowRenderer(
             effectShader.setFloatUniform("nativeEdgeOpacity", if (nextGeometry == null) 0f else 1f)
             configureHighlight(effectShader, highlight, nextGeometry, highlightFraction)
             // HWUI snapshots a RuntimeShader's uniforms while creating its RenderEffect.
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.navShadowEffectsCreated.incrementAndGet()
             cachedEffect = RenderEffect.createRuntimeShaderEffect(effectShader, "content")
             effectGeometry = nextGeometry
             effectRecipe = scoped

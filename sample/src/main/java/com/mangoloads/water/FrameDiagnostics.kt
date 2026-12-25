@@ -616,6 +616,70 @@ internal object FrameDiagnostics {
         out
     }
 
+    fun formatTopStagePhases(limitCount: Int = 15): String = synchronized(lock) {
+        if (count == 0) return@synchronized "no frames recorded yet\n"
+        val groups = LinkedHashMap<Int, MutableList<Int>>()
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            val key = (stageIdPerSample[k] shl 1) or if (isDialogPerSample[k]) 1 else 0
+            groups.getOrPut(key) { ArrayList() }.add(i)
+        }
+        val sorted = groups.entries.sortedByDescending { (_, indices) ->
+            var sum = 0L
+            for (idx in indices) {
+                val ov = overrunNanos[(first + idx) % limit]
+                if (ov > 0L) sum += ov
+            }
+            sum
+        }.take(limitCount)
+        val phases = arrayOf(
+            "vs" to vsyncDelayNanos,
+            "q" to queueNanos,
+            "anim" to animNanos,
+            "sync" to syncNanos,
+            "cmd" to commandsNanos,
+            "swap" to swapNanos,
+            "gpu" to gpuNanos,
+            "lay" to layoutNanos,
+            "drw" to drawNanos,
+        )
+        fun triplet(arr: LongArray, indices: List<Int>): String {
+            val vals = ArrayList<Long>(indices.size)
+            for (idx in indices) {
+                val v = arr[(first + idx) % limit]
+                if (v >= 0L) vals.add(v)
+            }
+            if (vals.isEmpty()) return "na"
+            vals.sort()
+            val p50 = vals[(vals.size * 50 - 1).coerceAtLeast(0) / 100] / 1e6
+            val p95 = vals[(vals.size * 95 - 1).coerceAtLeast(0) / 100] / 1e6
+            val max = vals.last() / 1e6
+            return "%.1f/%.1f/%.1f".format(Locale.ROOT, p50, p95, max)
+        }
+        buildString {
+            for ((key, indices) in sorted) {
+                val name = stageNames.getOrElse(key ushr 1) { "Other" } +
+                    if ((key and 1) == 1) "/sheet" else "/activity"
+                var late = 0
+                var sumOv = 0L
+                for (idx in indices) {
+                    val k = (first + idx) % limit
+                    if (durationsNanos[k] > periodsNanos[k]) late++
+                    val ov = overrunNanos[k]
+                    if (ov > 0L) sumOv += ov
+                }
+                append(name)
+                    .append(" n=").append(indices.size)
+                    .append(" late=").append(late)
+                    .append(" sum=").append("%.1f".format(Locale.ROOT, sumOv / 1e6)).append("ms")
+                for ((label, arr) in phases) {
+                    append(' ').append(label).append('=').append(triplet(arr, indices))
+                }
+                append('\n')
+            }
+        }
+    }
+
     fun worstSpikes(limitCount: Int = 10): String = synchronized(lock) {
         if (count == 0) return@synchronized "no frames recorded yet\n"
         val indices = (0 until count).sortedByDescending { overrunNanos[(first + it) % limit] }.take(limitCount)

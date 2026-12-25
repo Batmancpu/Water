@@ -114,13 +114,88 @@ class DiagnosticReportTest {
                     topVmaDeltas = "none",
                 ),
             ),
+            submenuIsolationResults = listOf(
+                SubmenuIsolationResult(
+                    mode = "Sub A:Full",
+                    opens = 2,
+                    nativeDeltaMb = 40f,
+                    nativePerOpenMb = 20f,
+                    nativeAllocDeltaMb = 38f,
+                    nativeFreeDeltaMb = 2f,
+                    nativeArenaDeltaMb = 40f,
+                    libcMallocDeltaMb = 42f,
+                    devMaliDeltaMb = 5f,
+                    memfdDeltaMb = 0f,
+                    pssDeltaMb = 48f,
+                    graphicsDeltaMb = 6f,
+                    fdDelta = 0,
+                    lateFrames = 10,
+                    totalFrames = 20,
+                    p95Ms = 64f,
+                    worstRawMs = 120f,
+                    worstAnimMs = 45f,
+                    worstLayoutMs = 18f,
+                    worstDrawMs = 6f,
+                    worstCommandsMs = 40f,
+                    worstGpuMs = 12f,
+                    navGlassDraws = 30,
+                    submenuNavGlassDraws = 28,
+                    navGlassResizes = 24,
+                    navShadowEffects = 12,
+                    menuWeightHits = 4,
+                    menuWeightMisses = 2,
+                    menuWeightTypefaces = 6,
+                    submenuPathCombines = 18,
+                    liveBackdropNodesEnd = 3,
+                    backdropLayersReleased = 5,
+                    topVmaDeltas = "[anon:libc_malloc]:+42.0MB",
+                ),
+                SubmenuIsolationResult(
+                    mode = "Sub D:FixedSize",
+                    opens = 2,
+                    nativeDeltaMb = 2f,
+                    nativePerOpenMb = 1f,
+                    nativeAllocDeltaMb = 2f,
+                    nativeFreeDeltaMb = 0f,
+                    nativeArenaDeltaMb = 2f,
+                    libcMallocDeltaMb = 1f,
+                    devMaliDeltaMb = 0f,
+                    memfdDeltaMb = 0f,
+                    pssDeltaMb = 2f,
+                    graphicsDeltaMb = 0f,
+                    fdDelta = 0,
+                    lateFrames = 2,
+                    totalFrames = 20,
+                    p95Ms = 16.5f,
+                    worstRawMs = 24f,
+                    worstAnimMs = 4f,
+                    worstLayoutMs = 3f,
+                    worstDrawMs = 2f,
+                    worstCommandsMs = 10f,
+                    worstGpuMs = 5f,
+                    navGlassDraws = 30,
+                    submenuNavGlassDraws = 28,
+                    navGlassResizes = 0,
+                    navShadowEffects = 2,
+                    menuWeightHits = 6,
+                    menuWeightMisses = 0,
+                    menuWeightTypefaces = 0,
+                    submenuPathCombines = 18,
+                    liveBackdropNodesEnd = 2,
+                    backdropLayersReleased = 6,
+                    topVmaDeltas = "none",
+                ),
+            ),
         )
         val report = formatDiagnosticReport(snap)
-        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v6"))
+        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v7"))
         assertTrue(report.contains("GLASS ENGINE COUNTERS"))
         assertTrue(report.contains("CASCADE SUBMENU LEAK A/B"))
+        assertTrue(report.contains("SUBMENU DEEP ISOLATION"))
+        assertTrue(report.contains("TOP 15 STAGE PHASE BREAKDOWN"))
         assertTrue(report.contains("root_cause:"))
         assertTrue(report.contains("Cascade B:NoFieldTex_eliminated_malloc"))
+        assertTrue(report.contains("submenu_leak_verdict=Sub D:FixedSize_eliminated_malloc"))
         assertTrue(report.contains("=== AI DIGEST"))
         assertTrue(report.contains("VERDICT="))
         assertTrue(report.contains("PER-ELEMENT BUDGET TABLE"))

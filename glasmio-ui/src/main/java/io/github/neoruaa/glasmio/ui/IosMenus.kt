@@ -215,6 +215,9 @@ internal class MenuScaleMotion(
 
 internal val LocalMenuBackdropHost = staticCompositionLocalOf<MenuBackdropHost?> { null }
 
+private val MenuClipHeadingPath = ThreadLocal.withInitial { Path() }
+private val MenuClipMenuPath = ThreadLocal.withInitial { Path() }
+
 internal data class MenuSurfaceReveal(
     val progress: Float,
     val cornerRadius: Dp,
@@ -222,6 +225,8 @@ internal data class MenuSurfaceReveal(
     val surfaceOutset: Dp,
     val headingHeight: Dp,
     val headingOffset: Dp,
+    val targetWidth: Dp = Dp.Unspecified,
+    val targetHeight: Dp = Dp.Unspecified,
 ) {
     val contentInset: Dp get() = 10.dp * progress
 
@@ -257,9 +262,21 @@ internal data class MenuSurfaceReveal(
 
             // The heading already draws its own press shape. Keep the popup corners
             // from masking it while still clipping the reveal to its measured viewport.
-            val headingPath = Path().apply { addRect(visibleHeading) }
-            val menuPath = Path().apply { addOutline(menu) }
-            Outline.Generic(Path.combine(PathOperation.Union, menuPath, headingPath))
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.submenuPathCombines.incrementAndGet()
+            val headingPath = MenuClipHeadingPath.get()!!.apply {
+                rewind()
+                addRect(visibleHeading)
+            }
+            val menuPath = MenuClipMenuPath.get()!!.apply {
+                rewind()
+                addOutline(menu)
+            }
+            val combined = Path().apply {
+                op(menuPath, headingPath, PathOperation.Union)
+            }
+            headingPath.rewind()
+            menuPath.rewind()
+            Outline.Generic(combined)
         }
     }
 }
@@ -661,23 +678,34 @@ fun GlasmioContextMenu(
                         }
                     }
                 } else {
-                    val surface = Modifier.navigationGlassBackground(
-                        backdrop = samplingBackdrop,
-                        exportedBackdrop = childBackdrop.takeIf { exportChildBackdrop && appearance.usesBackdrop },
-                        shape = { menuShape },
-                        containerColor = colors.container,
-                        navigationMaterial = true,
-                        innerShadows = innerShadows,
-                        isDark = colors.isDark,
-                        materialContext = materialContext,
-                        blurRadius = NavigationGlassMaterial.RegularMedium.frostRadius,
-                        appearance = appearance,
-                        material = NavigationGlassMaterial.RegularMedium,
-                        pressProgressState = pressProgress,
-                        highlightAlphaMultiplier = highlightAlpha ?: progress,
-                        shadowAlpha = shadowAlpha,
-                        layerBlock = menuLayerBlock,
-                    )
+                    val isSubmenuReveal = reveal != null
+                    val disableSubGlass = isSubmenuReveal && io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuGlass
+                    val disableSubShadows = isSubmenuReveal && io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuShadows
+                    val fixedSubGlass = reveal != null &&
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fixedSizeSubmenuGlass &&
+                        reveal.targetWidth != Dp.Unspecified &&
+                        reveal.targetHeight != Dp.Unspecified
+                    val surface = if (disableSubGlass) {
+                        Modifier
+                    } else {
+                        Modifier.navigationGlassBackground(
+                            backdrop = samplingBackdrop,
+                            exportedBackdrop = childBackdrop.takeIf { exportChildBackdrop && appearance.usesBackdrop },
+                            shape = { menuShape },
+                            containerColor = colors.container,
+                            navigationMaterial = true,
+                            innerShadows = if (disableSubShadows) null else innerShadows,
+                            isDark = colors.isDark,
+                            materialContext = materialContext,
+                            blurRadius = NavigationGlassMaterial.RegularMedium.frostRadius,
+                            appearance = appearance,
+                            material = NavigationGlassMaterial.RegularMedium,
+                            pressProgressState = pressProgress,
+                            highlightAlphaMultiplier = highlightAlpha ?: progress,
+                            shadowAlpha = if (disableSubShadows) 0f else shadowAlpha,
+                            layerBlock = menuLayerBlock,
+                        )
+                    }
                     val contentClip = remember(menuShape, reveal) { reveal?.contentClip(menuShape) ?: menuShape }
                     val contents = Modifier.clip(SkiaConvexShape(contentClip)).padding(contentInset)
                         .then(
@@ -695,12 +723,26 @@ fun GlasmioContextMenu(
                     if (reveal == null) {
                         val press = if (panel == null) interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier)
                             else Modifier
-                        Column(Modifier.fillMaxSize().then(surface).then(press).then(contents), content = rowContent)
+                        Column(
+                            Modifier.fillMaxSize()
+                                .drawWithContent {
+                                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.navGlassDraws.incrementAndGet()
+                                    drawContent()
+                                }
+                                .then(surface)
+                                .then(press)
+                                .then(contents),
+                            content = rowContent,
+                        )
                     } else {
                         Box(Modifier.fillMaxSize()) {
                             Spacer(
                                 Modifier.matchParentSize()
                                     .drawWithContent {
+                                        if (!disableSubGlass) {
+                                            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.navGlassDraws.incrementAndGet()
+                                            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.submenuNavGlassDraws.incrementAndGet()
+                                        }
                                         // The recessed glass rim starts outside the source-row clip.
                                         // Give the shadow room as the contour meets the list edge.
                                         val room = PopupMenuShadowMargin.toPx() *
@@ -713,8 +755,23 @@ fun GlasmioContextMenu(
                                         val padding = reveal.surfaceOutset.roundToPx()
                                         val width = constraints.maxWidth
                                         val height = constraints.maxHeight
-                                        val glass = measurable.measure(Constraints.fixed(width + 2 * padding, height + 2 * padding))
-                                        layout(width, height) { glass.place(-padding, -padding) }
+                                        if (fixedSubGlass) {
+                                            val targetW = reveal.targetWidth.roundToPx().coerceAtLeast(1)
+                                            val targetH = reveal.targetHeight.roundToPx().coerceAtLeast(1)
+                                            val glass = measurable.measure(Constraints.fixed(targetW, targetH))
+                                            layout(width, height) {
+                                                glass.placeWithLayer(0, 0) {
+                                                    transformOrigin = TransformOrigin(0f, 0f)
+                                                    scaleX = (width + 2 * padding).coerceAtLeast(1).toFloat() / targetW.toFloat()
+                                                    scaleY = (height + 2 * padding).coerceAtLeast(1).toFloat() / targetH.toFloat()
+                                                    translationX = -padding.toFloat()
+                                                    translationY = -padding.toFloat()
+                                                }
+                                            }
+                                        } else {
+                                            val glass = measurable.measure(Constraints.fixed(width + 2 * padding, height + 2 * padding))
+                                            layout(width, height) { glass.place(-padding, -padding) }
+                                        }
                                     }
                                     .onGloballyPositioned { samplingCoordinates = it }
                                     .graphicsLayer {

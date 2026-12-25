@@ -3394,9 +3394,7 @@ private fun WaterExercise(lab: WaterLab) {
                         )
                     }
                 } finally {
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = false
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = false
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetDiagnosticFlags()
                     lab.menu = 0
                 }
                 checkpoint("menu_ab_isolation")
@@ -3476,12 +3474,106 @@ private fun WaterExercise(lab: WaterLab) {
                         )
                     }
                 } finally {
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = false
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = false
-                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetDiagnosticFlags()
                     lab.menu = 0
                 }
                 checkpoint("cascade_leak_ab")
+
+                // 7. Automatic 6-way Submenu Deep Isolation (pinpoints remaining submenu +libc_malloc & FPS culprit)
+                BenchmarkTelemetryStore.resetSubmenuIsolationResults()
+                val submenuModes = listOf(
+                    SubmenuDiagMode("Sub A:Full"),
+                    SubmenuDiagMode("Sub B:NoNavGlass", noNavGlass = true),
+                    SubmenuDiagMode("Sub C:NoVarFont", noVarFont = true),
+                    SubmenuDiagMode("Sub D:FixedSize", fixedSize = true),
+                    SubmenuDiagMode("Sub E:NoShadows", noShadows = true),
+                    SubmenuDiagMode("Sub F:NoOverlay", noOverlay = true),
+                )
+                try {
+                    lab.touring = true
+                    lab.route = "Menus"
+                    delay(500)
+                    for (m in submenuModes) {
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetDiagnosticFlags()
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuGlass = m.noNavGlass
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuVarFont = m.noVarFont
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fixedSizeSubmenuGlass = m.fixedSize
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuShadows = m.noShadows
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuOverlay = m.noOverlay
+                        System.gc(); System.runFinalization(); delay(250)
+                        val stageName = "Deep ${m.label}"
+                        stage(stageName)
+                        val g0 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val vma0 = ProcSelfReader.readMapBucketsBytes()
+                        val p0 = ProcSelfReader.quickSnapshot()
+                        val mem0 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat0 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val opens = 2
+                        val cascadePath = listOf("MenuItem:Sort By", "SubMenuItem:1:Date Added", "SubMenuItem:2:Newest First")
+                        repeat(opens) {
+                            lab.menu = 2
+                            delay(560L)
+                            for (stepId in cascadePath) {
+                                val waitMs = if (stepId.startsWith("MenuItem:") || stepId.startsWith("SubMenuItem:1:")) 460L else 280L
+                                if (!tapObserved(stepId, timeoutMs = 1_500L, waitAfterMs = waitMs)) break
+                            }
+                            lab.menu = 0
+                            delay(420L)
+                        }
+                        System.gc(); System.runFinalization(); delay(250)
+                        val g1 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val vma1 = ProcSelfReader.readMapBucketsBytes()
+                        val p1 = ProcSelfReader.quickSnapshot()
+                        val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat1 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val phaseSum = FrameDiagnostics.phaseSummaryForStagePrefix(stageName)
+                        val gd = g1 - g0
+                        val gKb0 = mem0.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val gKb1 = mem1.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val natDeltaMb = (nat1 - nat0) / (1024f * 1024f)
+                        BenchmarkTelemetryStore.recordSubmenuIsolationResult(
+                            SubmenuIsolationResult(
+                                mode = m.label,
+                                opens = opens,
+                                nativeDeltaMb = natDeltaMb,
+                                nativePerOpenMb = natDeltaMb / opens,
+                                nativeAllocDeltaMb = p1.nativeHeapAllocMb - p0.nativeHeapAllocMb,
+                                nativeFreeDeltaMb = p1.nativeHeapFreeMb - p0.nativeHeapFreeMb,
+                                nativeArenaDeltaMb = p1.nativeHeapSizeMb - p0.nativeHeapSizeMb,
+                                libcMallocDeltaMb = p1.libcMallocMb - p0.libcMallocMb,
+                                devMaliDeltaMb = p1.devMaliMb - p0.devMaliMb,
+                                memfdDeltaMb = p1.memfdMb - p0.memfdMb,
+                                pssDeltaMb = (mem1.totalPss - mem0.totalPss) / 1024f,
+                                graphicsDeltaMb = (gKb1 - gKb0) / 1024f,
+                                fdDelta = if (p0.openFd >= 0 && p1.openFd >= 0) p1.openFd - p0.openFd else 0,
+                                lateFrames = phaseSum.lateFrames,
+                                totalFrames = phaseSum.totalFrames,
+                                p95Ms = phaseSum.p95Ms,
+                                worstRawMs = phaseSum.worstRawMs,
+                                worstAnimMs = phaseSum.worstAnimMs,
+                                worstLayoutMs = phaseSum.worstLayoutMs,
+                                worstDrawMs = phaseSum.worstDrawMs,
+                                worstCommandsMs = phaseSum.worstCommandsMs,
+                                worstGpuMs = phaseSum.worstGpuMs,
+                                navGlassDraws = gd.navGlassDraws,
+                                submenuNavGlassDraws = gd.submenuNavGlassDraws,
+                                navGlassResizes = gd.navGlassResizes,
+                                navShadowEffects = gd.navShadowEffectsCreated,
+                                menuWeightHits = gd.menuWeightHits,
+                                menuWeightMisses = gd.menuWeightMisses,
+                                menuWeightTypefaces = gd.menuWeightTypefacesCreated,
+                                submenuPathCombines = gd.submenuPathCombines,
+                                liveBackdropNodesEnd = g1.liveBackdropNodes,
+                                backdropLayersReleased = gd.backdropLayersReleased,
+                                topVmaDeltas = ProcSelfReader.formatTopVmaDeltas(vma0, vma1),
+                            ),
+                        )
+                    }
+                } finally {
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetDiagnosticFlags()
+                    lab.menu = 0
+                }
+                checkpoint("submenu_deep_ab")
 
                 checkpoint("finish")
                 val acceleration = view.isHardwareAccelerated
@@ -3493,13 +3585,14 @@ private fun WaterExercise(lab: WaterLab) {
                 val avgCpuPct = totalCpuMs * 100f / totalElapsedMs
                 val peakNativeMb = peakNative / (1024f * 1024f)
                 val fullReport = report + "\n" + coverage +
-                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-CLICK v6) · in-process MotionEvent dispatch + Menu FPS A/B + Cascade Leak A/B\n" +
+                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-CLICK v7) · in-process MotionEvent dispatch + Menu FPS A/B + Cascade Leak A/B + Submenu Deep A/B\n" +
                     "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader " +
                     "total_elapsed_ms=$totalElapsedMs avg_cpu_percent=${String.format(java.util.Locale.US, "%.1f", avgCpuPct)} peak_native_mb=${String.format(java.util.Locale.US, "%.1f", peakNativeMb)} counters=cumulative\n" +
                     log.toString()
                 val savedPath = withContext(Dispatchers.IO) { saveReportToDownloads(context, fullReport) }
                 lab.result = if (savedPath != null) "AUTO_SAVED=$savedPath\n\n$fullReport" else fullReport
             } finally {
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetDiagnosticFlags()
                 com.mangoloads.water.benchmark.BenchmarkTargetRegistry.enabled = false
                 com.mangoloads.water.benchmark.BenchmarkTargetRegistry.clear()
             }
@@ -3599,6 +3692,15 @@ private fun WaterExercise(lab: WaterLab) {
     }
 }
 
+private data class SubmenuDiagMode(
+    val label: String,
+    val noNavGlass: Boolean = false,
+    val noVarFont: Boolean = false,
+    val fixedSize: Boolean = false,
+    val noShadows: Boolean = false,
+    val noOverlay: Boolean = false,
+)
+
 @Composable
 private fun WaterGlassIdlePrewarm(
     backdrop: io.github.neoruaa.glasmio.glass.render.Backdrop,
@@ -3617,28 +3719,55 @@ private fun WaterGlassIdlePrewarm(
         delay(120L)
         withFrameNanos { }
         step = 3
+        delay(120L)
+        withFrameNanos { }
+        step = 4
+        delay(120L)
+        withFrameNanos { }
+        step = 5
     }
-    if (step !in 1..2) return
+    if (step !in 1..4) return
     Box(
         Modifier
             .size(2.dp)
             .alpha(0.004f)
             .let { base ->
-                if (step == 1) {
-                    base.drawPlainBackdrop(
+                when (step) {
+                    1 -> base.drawPlainBackdrop(
                         backdrop = backdrop,
                         shape = { androidx.compose.foundation.shape.CircleShape },
                         effects = {
                             warmupNativeSheetGlass(isDark = isDark, glassDiffusion = glassDiffusion)
                         },
                     )
-                } else {
-                    base.drawPlainBackdrop(
+                    2 -> base.drawPlainBackdrop(
                         backdrop = backdrop,
                         shape = { androidx.compose.foundation.shape.CircleShape },
                         effects = {
                             nativeControlLens(
                                 style = NativeControlLensStyle.SwitchThumb,
+                                liftProgress = 0.5f,
+                                isDark = isDark,
+                            )
+                        },
+                    )
+                    3 -> base.drawPlainBackdrop(
+                        backdrop = backdrop,
+                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        effects = {
+                            nativeControlLens(
+                                style = NativeControlLensStyle.SliderThumb,
+                                liftProgress = 0.5f,
+                                isDark = isDark,
+                            )
+                        },
+                    )
+                    else -> base.drawPlainBackdrop(
+                        backdrop = backdrop,
+                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        effects = {
+                            nativeControlLens(
+                                style = NativeControlLensStyle.SegmentedIndicator,
                                 liftProgress = 0.5f,
                                 isDark = isDark,
                             )

@@ -455,6 +455,7 @@ fun GlasmioCascadingMenu(
                 val origin = popupScreenOrigin?.takeIf { it.isFinite } ?: return@Box
                 val popupOriginInHost = origin - hostWindowScreenOrigin
                 Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = ::navigateUp))
+                if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuOverlay) return@Box
                 panels.forEachIndexed { panelDepth, activePanel ->
                     val entry = descendantPath.getOrNull(panelDepth - 1)
                     key(entry) {
@@ -504,8 +505,9 @@ fun GlasmioCascadingMenu(
                             }
                         }
                         val availableHeight = (bottomLimit - topLimit).coerceAtLeast(onePixel)
+                        val desiredPanelHeight = minOf(childHeight, availableHeight)
                         val animatedChildHeight by animateFloatAsState(
-                            minOf(childHeight, availableHeight).value,
+                            desiredPanelHeight.value,
                             SubmenuOpenGeometry,
                             label = "Submenu panel height",
                         )
@@ -539,6 +541,8 @@ fun GlasmioCascadingMenu(
                                 surfaceOutset = surfaceOutset,
                                 headingHeight = headingHeight,
                                 headingOffset = headerOffset,
+                                targetWidth = targetWidth,
+                                targetHeight = desiredPanelHeight,
                             ),
                         ) {
                             GlasmioContextMenu(
@@ -772,6 +776,7 @@ private val MissingMenuWeights = java.util.Collections.synchronizedSet(HashSet<S
 
 @Composable
 private fun rememberMenuLabelWeight(title: String, style: TextStyle): MenuVariableWeight? {
+    if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuVarFont) return null
     val resolver = LocalFontFamilyResolver.current
     val fontStyle = style.fontStyle ?: FontStyle.Normal
     val synthesis = style.fontSynthesis ?: FontSynthesis.All
@@ -787,7 +792,11 @@ private fun rememberMenuLabelWeight(title: String, style: TextStyle): MenuVariab
         }
         val axesKey = declaredAxes.joinToString(",") { "${it.tag}:${it.styleValue}" }
         val cacheKey = MenuWeightCacheKey(System.identityHashCode(regular), title, axesKey)
-        MenuWeightCache.get(cacheKey)?.let { return@remember it }
+        MenuWeightCache.get(cacheKey)?.let {
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.menuWeightHits.incrementAndGet()
+            return@remember it
+        }
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.menuWeightMisses.incrementAndGet()
         val missKey = "${cacheKey.typefaceHash}:$title:$axesKey"
         if (missKey in MissingMenuWeights) return@remember null
         val computed = regular.menuWeightVariation(title, declaredAxes)
@@ -854,6 +863,7 @@ private fun Typeface.menuWeightVariation(title: String, declaredAxes: List<FontV
     val typefaceAt: (Float) -> Typeface? = { weight ->
         variationPaint.typeface = this@menuWeightVariation
         val settings = "${baseAxesPrefix}'wght' $weight"
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.menuWeightTypefacesCreated.incrementAndGet()
         if (variationPaint.setFontVariationSettings(settings)) variationPaint.typeface else null
     }
     val initialTypeface = typefaceAt(start) ?: return null

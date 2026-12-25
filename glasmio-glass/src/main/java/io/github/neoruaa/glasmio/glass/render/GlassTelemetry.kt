@@ -38,9 +38,21 @@ data class GlassTelemetrySnapshot(
     val shaderPoolMisses: Long = 0L,
     val shaderAuxHits: Long = 0L,
     val shaderAuxMisses: Long = 0L,
+    val navGlassDraws: Long = 0L,
+    val submenuNavGlassDraws: Long = 0L,
+    val navGlassResizes: Long = 0L,
+    val navShadowEffectsCreated: Long = 0L,
+    val menuWeightHits: Long = 0L,
+    val menuWeightMisses: Long = 0L,
+    val menuWeightTypefacesCreated: Long = 0L,
+    val submenuPathCombines: Long = 0L,
+    val backdropNodesCreated: Long = 0L,
+    val backdropNodesDetached: Long = 0L,
+    val backdropLayersReleased: Long = 0L,
 ) {
     val liveMorphRenderers: Long get() = (morphRenderersCreated - morphRenderersReleased).coerceAtLeast(0L)
     val liveFieldBitmaps: Long get() = (fieldBitmapsAllocated - fieldBitmapsCleared - fieldBitmapsReplaced).coerceAtLeast(0L)
+    val liveBackdropNodes: Long get() = (backdropNodesCreated - backdropNodesDetached).coerceAtLeast(0L)
 
     operator fun minus(other: GlassTelemetrySnapshot): GlassTelemetrySnapshot = GlassTelemetrySnapshot(
         rawShaderCompiles = rawShaderCompiles - other.rawShaderCompiles,
@@ -75,6 +87,17 @@ data class GlassTelemetrySnapshot(
         shaderPoolMisses = shaderPoolMisses - other.shaderPoolMisses,
         shaderAuxHits = shaderAuxHits - other.shaderAuxHits,
         shaderAuxMisses = shaderAuxMisses - other.shaderAuxMisses,
+        navGlassDraws = navGlassDraws - other.navGlassDraws,
+        submenuNavGlassDraws = submenuNavGlassDraws - other.submenuNavGlassDraws,
+        navGlassResizes = navGlassResizes - other.navGlassResizes,
+        navShadowEffectsCreated = navShadowEffectsCreated - other.navShadowEffectsCreated,
+        menuWeightHits = menuWeightHits - other.menuWeightHits,
+        menuWeightMisses = menuWeightMisses - other.menuWeightMisses,
+        menuWeightTypefacesCreated = menuWeightTypefacesCreated - other.menuWeightTypefacesCreated,
+        submenuPathCombines = submenuPathCombines - other.submenuPathCombines,
+        backdropNodesCreated = backdropNodesCreated - other.backdropNodesCreated,
+        backdropNodesDetached = backdropNodesDetached - other.backdropNodesDetached,
+        backdropLayersReleased = backdropLayersReleased - other.backdropLayersReleased,
     )
 }
 
@@ -112,11 +135,38 @@ object GlassTelemetry {
     @JvmField val morphPortalDraws = AtomicLong(0L)
     @JvmField val morphRenderersCreated = AtomicLong(0L)
     @JvmField val morphRenderersReleased = AtomicLong(0L)
+    @JvmField val navGlassDraws = AtomicLong(0L)
+    @JvmField val submenuNavGlassDraws = AtomicLong(0L)
+    @JvmField val navGlassResizes = AtomicLong(0L)
+    @JvmField val navShadowEffectsCreated = AtomicLong(0L)
+    @JvmField val menuWeightHits = AtomicLong(0L)
+    @JvmField val menuWeightMisses = AtomicLong(0L)
+    @JvmField val menuWeightTypefacesCreated = AtomicLong(0L)
+    @JvmField val submenuPathCombines = AtomicLong(0L)
+    @JvmField val backdropNodesCreated = AtomicLong(0L)
+    @JvmField val backdropNodesDetached = AtomicLong(0L)
+    @JvmField val backdropLayersReleased = AtomicLong(0L)
 
     // Diagnostic A/B isolation switches (ALWAYS false in normal app usage).
     @Volatile @JvmField var disableMenuMorph: Boolean = false
     @Volatile @JvmField var disableMenuFieldTexture: Boolean = false
     @Volatile @JvmField var disableMenuGlassEffects: Boolean = false
+    @Volatile @JvmField var disableSubmenuGlass: Boolean = false
+    @Volatile @JvmField var disableSubmenuVarFont: Boolean = false
+    @Volatile @JvmField var fixedSizeSubmenuGlass: Boolean = false
+    @Volatile @JvmField var disableSubmenuShadows: Boolean = false
+    @Volatile @JvmField var disableSubmenuOverlay: Boolean = false
+
+    fun resetDiagnosticFlags() {
+        disableMenuMorph = false
+        disableMenuFieldTexture = false
+        disableMenuGlassEffects = false
+        disableSubmenuGlass = false
+        disableSubmenuVarFont = false
+        fixedSizeSubmenuGlass = false
+        disableSubmenuShadows = false
+        disableSubmenuOverlay = false
+    }
 
     /** Optional local listener invoked by menu hosts on open/close for user-experience tracing. */
     @Volatile @JvmField var onMenuEvent: ((kind: String, opening: Boolean) -> Unit)? = null
@@ -150,7 +200,7 @@ object GlassTelemetry {
         }
     }
 
-    fun formatTopShaderCallers(limit: Int = 12): String = buildString {
+    fun formatTopShaderCallers(limit: Int = 14): String = buildString {
         if (shaderCallers.isEmpty()) {
             appendLine("no raw shader compiles recorded yet")
             return@buildString
@@ -177,6 +227,14 @@ object GlassTelemetry {
         source.contains("smoothedField") && source.contains("refraction") -> "morph_refraction"
         source.contains("smoothedField") && source.contains("highlight") -> "morph_highlight"
         source.contains("smoothedField") -> "morph_field_shader"
+        source.contains("nativeMipOutputSize") -> "nav_glass_mip_down"
+        source.contains("nativeAtlasEncode") && source.contains("materialOpacity") -> "nav_glass_completion"
+        source.contains("nativeAtlasEncode") && source.contains("unionElements") -> "nav_glass_union"
+        source.contains("nativeAtlasEncode") && source.contains("compoundElements") -> "nav_glass_compound"
+        source.contains("nativeAtlasEncode") -> "nav_glass_atlas_pass"
+        source.contains("nativeEdgeOpacity") && source.contains("appearance_materialOpacity") -> "nav_inner_edge_effect"
+        source.contains("nativeEdgeOpacity") -> "nav_inner_edge_mask"
+        source.contains("pressCenter") || source.contains("glowProgress") -> "press_highlight"
         source.contains("outerOpacity") && source.contains("lift") -> "nav_shadow_lift"
         source.contains("shadowLift") -> "nav_shadow_lift"
         source.contains("innerShadow") || source.contains("InnerShadow") -> "inner_shadow"
@@ -188,6 +246,8 @@ object GlassTelemetry {
         source.contains("dispersion") || source.contains("aberration") -> "glass_refraction"
         source.contains("contour") -> "nav_contact_lens"
         source.contains("sigma") && source.contains("direction") -> "animated_gaussian_blur"
+        source.contains("unionElements16") -> "nav_union16"
+        source.contains("compoundElements16") -> "nav_compound16"
         else -> {
             val idx = source.indexOf("uniform ")
             val hint = if (idx >= 0) {
@@ -250,5 +310,16 @@ object GlassTelemetry {
         shaderPoolMisses = SharedRuntimeShaderPool.poolMisses.get(),
         shaderAuxHits = SharedRuntimeShaderPool.auxHits.get(),
         shaderAuxMisses = SharedRuntimeShaderPool.auxMisses.get(),
+        navGlassDraws = navGlassDraws.get(),
+        submenuNavGlassDraws = submenuNavGlassDraws.get(),
+        navGlassResizes = navGlassResizes.get(),
+        navShadowEffectsCreated = navShadowEffectsCreated.get(),
+        menuWeightHits = menuWeightHits.get(),
+        menuWeightMisses = menuWeightMisses.get(),
+        menuWeightTypefacesCreated = menuWeightTypefacesCreated.get(),
+        submenuPathCombines = submenuPathCombines.get(),
+        backdropNodesCreated = backdropNodesCreated.get(),
+        backdropNodesDetached = backdropNodesDetached.get(),
+        backdropLayersReleased = backdropLayersReleased.get(),
     )
 }

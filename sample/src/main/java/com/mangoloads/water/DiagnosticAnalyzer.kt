@@ -199,6 +199,25 @@ internal object DiagnosticAnalyzer {
                 out += "cascade_leak_verdict=$culprit"
             }
         }
+        val sub = snapshot.submenuIsolationResults
+        if (sub.isNotEmpty()) {
+            val full = sub.firstOrNull { it.mode.contains("Full") }
+            val others = sub.filter { it != full }
+            if (full != null) {
+                val bestLeak = others.minByOrNull { it.libcMallocDeltaMb }
+                val leakVerdict = when {
+                    full.libcMallocDeltaMb < 2f && full.nativeDeltaMb < 4f -> "none_reproduced"
+                    bestLeak != null && bestLeak.libcMallocDeltaMb < full.libcMallocDeltaMb * 0.4f ->
+                        "${bestLeak.mode}_eliminated_malloc(${fmt(full.libcMallocDeltaMb)}->${fmt(bestLeak.libcMallocDeltaMb)}MB)"
+                    else -> "shared_across_all_modes(full_malloc=${fmt(full.libcMallocDeltaMb)}MB,nav_rsz=${full.navGlassResizes},sh_fx=${full.navShadowEffects},var_tf=${full.menuWeightTypefaces},bd_live=${full.liveBackdropNodesEnd})"
+                }
+                out += "submenu_leak_verdict=$leakVerdict"
+                val bestFps = others.filter { it.totalFrames > 0 }.minByOrNull { it.p95Ms }
+                if (bestFps != null && full.totalFrames > 0) {
+                    out += "submenu_fps_verdict=full_p95=${fmt(full.p95Ms)}ms best=${bestFps.mode}(p95=${fmt(bestFps.p95Ms)}ms,anim=${fmt(bestFps.worstAnimMs)}ms,cmd=${fmt(bestFps.worstCommandsMs)}ms)"
+                }
+            }
+        }
         return out
     }
 

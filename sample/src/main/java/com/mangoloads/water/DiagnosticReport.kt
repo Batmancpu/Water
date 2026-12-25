@@ -81,6 +81,7 @@ internal data class DiagnosticSnapshot(
     val checkpoints: List<CheckpointRecord> = emptyList(),
     val isolationResults: List<MenuIsolationResult> = emptyList(),
     val cascadeIsolationResults: List<CascadeLeakIsolationResult> = emptyList(),
+    val submenuIsolationResults: List<SubmenuIsolationResult> = emptyList(),
     val profilerStatus: String? = null,
     val userMenuTraces: List<MenuOpenTrace> = emptyList(),
     val procSelf: ProcSelfMetrics = ProcSelfMetrics(),
@@ -90,7 +91,7 @@ internal data class DiagnosticSnapshot(
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER LOCAL DIAGNOSTIC REPORT v6")
+    appendLine("WATER LOCAL DIAGNOSTIC REPORT v7")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     append(DiagnosticAnalyzer.formatAiDigest(snapshot))
@@ -100,6 +101,9 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine()
     appendLine("CASCADE SUBMENU LEAK A/B (isolates +libc_malloc growth across submenu opens)")
     append(BenchmarkTelemetryStore.formatCascadeIsolationTable(snapshot.cascadeIsolationResults))
+    appendLine()
+    appendLine("SUBMENU DEEP ISOLATION (pinpoints NavGlass, VarFont, FixedSize, Shadows, Overlay)")
+    append(BenchmarkTelemetryStore.formatSubmenuIsolationTable(snapshot.submenuIsolationResults))
     snapshot.profilerStatus?.let { appendLine("api35_profiler_status=$it") }
     appendLine()
     appendLine("RECENT USER MENU OPENS (captures your actual menu open/close experience)")
@@ -111,8 +115,18 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         "raw_shader_compiles=${g.rawShaderCompiles} raw_shader_compile_ms=${"%.2f".format(Locale.ROOT, g.rawShaderCompileNs / 1e6)} " +
             "menu_raw_compiles=${g.menuRawShaderCompiles} aux_evictions=${g.auxEvictions}",
     )
+    appendLine(
+        "nav_drw=${g.navGlassDraws} sub_nav_drw=${g.submenuNavGlassDraws} nav_rsz=${g.navGlassResizes} " +
+            "nav_sh_fx=${g.navShadowEffectsCreated} " +
+            "var_w(h=${g.menuWeightHits}/m=${g.menuWeightMisses}/tf=${g.menuWeightTypefacesCreated}) " +
+            "path_op=${g.submenuPathCombines} " +
+            "bd_node(c=${g.backdropNodesCreated}/d=${g.backdropNodesDetached}/live=${g.liveBackdropNodes}) " +
+            "bd_rel=${g.backdropLayersReleased}",
+    )
     appendLine("TOP SHADER COMPILE CALLERS (R8-safe AGSL label -> count, total ms, max ms)")
     append(io.github.neoruaa.glasmio.glass.render.GlassTelemetry.formatTopShaderCallers())
+    appendLine("TOP 15 STAGE PHASE BREAKDOWN (p50/p95/max ms)")
+    append(FrameDiagnostics.formatTopStagePhases(15))
     appendLine("TOP 10 WORST INDIVIDUAL FRAME SPIKES")
     append(FrameDiagnostics.worstSpikes())
     appendLine(
@@ -407,6 +421,7 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
         checkpoints = checkpoints,
         isolationResults = BenchmarkTelemetryStore.isolationResults(),
         cascadeIsolationResults = BenchmarkTelemetryStore.cascadeIsolationResults(),
+        submenuIsolationResults = BenchmarkTelemetryStore.submenuIsolationResults(),
         userMenuTraces = BenchmarkTelemetryStore.userMenuTraces(),
         procSelf = ProcSelfReader.read(),
         verdicts = verdicts,
