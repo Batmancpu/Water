@@ -188,8 +188,9 @@ class DiagnosticReportTest {
             ),
         )
         val report = formatDiagnosticReport(snap)
-        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v7"))
+        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v8"))
         assertTrue(report.contains("GLASS ENGINE COUNTERS"))
+        assertTrue(report.contains("sf_var("))
         assertTrue(report.contains("CASCADE SUBMENU LEAK A/B"))
         assertTrue(report.contains("SUBMENU DEEP ISOLATION"))
         assertTrue(report.contains("TOP 15 STAGE PHASE BREAKDOWN"))

@@ -739,10 +739,20 @@ fun GlasmioCascadingMenu(
 
 @Composable
 private fun CascadingMenuRow(row: CascadingRow) {
+    val iconVariableWeight = if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuVarFont) {
+        null
+    } else {
+        row.disclosureDescription?.let {
+            val raw = submenuWeight(row.progress)
+            ((raw / MenuWeightQuantizationStep).roundToInt() * MenuWeightQuantizationStep)
+                .coerceIn(FontWeight.Normal.weight, SubmenuExpandedLabelWeight.roundToInt())
+                .toFloat()
+        }
+    }
     CompositionLocalProvider(
         LocalMenuItemTitleStyle provides row.titleStyle,
         LocalMenuItemLongPressEnabled provides (row.disclosureDescription != null),
-        LocalSfIconVariableWeight provides row.disclosureDescription?.let { submenuWeight(row.progress) },
+        LocalSfIconVariableWeight provides iconVariableWeight,
     ) {
         GlasmioMenuItem(
             title = row.item.title,

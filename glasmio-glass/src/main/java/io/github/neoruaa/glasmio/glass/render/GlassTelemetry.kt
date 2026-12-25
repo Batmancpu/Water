@@ -156,6 +156,7 @@ object GlassTelemetry {
     @Volatile @JvmField var fixedSizeSubmenuGlass: Boolean = false
     @Volatile @JvmField var disableSubmenuShadows: Boolean = false
     @Volatile @JvmField var disableSubmenuOverlay: Boolean = false
+    @Volatile @JvmField var disableSubmenuContentClip: Boolean = false
 
     fun resetDiagnosticFlags() {
         disableMenuMorph = false
@@ -166,6 +167,7 @@ object GlassTelemetry {
         fixedSizeSubmenuGlass = false
         disableSubmenuShadows = false
         disableSubmenuOverlay = false
+        disableSubmenuContentClip = false
     }
 
     /** Optional local listener invoked by menu hosts on open/close for user-experience tracing. */

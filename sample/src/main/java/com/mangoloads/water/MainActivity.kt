@@ -3479,7 +3479,7 @@ private fun WaterExercise(lab: WaterLab) {
                 }
                 checkpoint("cascade_leak_ab")
 
-                // 7. Automatic 6-way Submenu Deep Isolation (pinpoints remaining submenu +libc_malloc & FPS culprit)
+                // 7. Automatic 7-way Submenu Deep Isolation (pinpoints remaining submenu +libc_malloc & FPS culprit)
                 BenchmarkTelemetryStore.resetSubmenuIsolationResults()
                 val submenuModes = listOf(
                     SubmenuDiagMode("Sub A:Full"),
@@ -3488,6 +3488,7 @@ private fun WaterExercise(lab: WaterLab) {
                     SubmenuDiagMode("Sub D:FixedSize", fixedSize = true),
                     SubmenuDiagMode("Sub E:NoShadows", noShadows = true),
                     SubmenuDiagMode("Sub F:NoOverlay", noOverlay = true),
+                    SubmenuDiagMode("Sub G:NoClip", noClip = true),
                 )
                 try {
                     lab.touring = true
@@ -3500,10 +3501,15 @@ private fun WaterExercise(lab: WaterLab) {
                         io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fixedSizeSubmenuGlass = m.fixedSize
                         io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuShadows = m.noShadows
                         io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuOverlay = m.noOverlay
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuContentClip = m.noClip
                         System.gc(); System.runFinalization(); delay(250)
                         val stageName = "Deep ${m.label}"
                         stage(stageName)
                         val g0 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val sfC0 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFontCalls.get()
+                        val sfH0 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationPaintHits.get()
+                        val sfF0 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFallbackCalls.get()
+                        val sfG0 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.glyphMetricsHits.get()
                         val vma0 = ProcSelfReader.readMapBucketsBytes()
                         val p0 = ProcSelfReader.quickSnapshot()
                         val mem0 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
@@ -3522,6 +3528,10 @@ private fun WaterExercise(lab: WaterLab) {
                         }
                         System.gc(); System.runFinalization(); delay(250)
                         val g1 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val sfC1 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFontCalls.get()
+                        val sfH1 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationPaintHits.get()
+                        val sfF1 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFallbackCalls.get()
+                        val sfG1 = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.glyphMetricsHits.get()
                         val vma1 = ProcSelfReader.readMapBucketsBytes()
                         val p1 = ProcSelfReader.quickSnapshot()
                         val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
@@ -3566,6 +3576,10 @@ private fun WaterExercise(lab: WaterLab) {
                                 liveBackdropNodesEnd = g1.liveBackdropNodes,
                                 backdropLayersReleased = gd.backdropLayersReleased,
                                 topVmaDeltas = ProcSelfReader.formatTopVmaDeltas(vma0, vma1),
+                                sfVarCalls = sfC1 - sfC0,
+                                sfVarHits = sfH1 - sfH0,
+                                sfVarFallbacks = sfF1 - sfF0,
+                                sfGlyphHits = sfG1 - sfG0,
                             ),
                         )
                     }
@@ -3585,7 +3599,7 @@ private fun WaterExercise(lab: WaterLab) {
                 val avgCpuPct = totalCpuMs * 100f / totalElapsedMs
                 val peakNativeMb = peakNative / (1024f * 1024f)
                 val fullReport = report + "\n" + coverage +
-                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-CLICK v7) · in-process MotionEvent dispatch + Menu FPS A/B + Cascade Leak A/B + Submenu Deep A/B\n" +
+                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-CLICK v8) · in-process MotionEvent dispatch + Menu/Cascade/Submenu Deep A/B (7-way)\n" +
                     "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader " +
                     "total_elapsed_ms=$totalElapsedMs avg_cpu_percent=${String.format(java.util.Locale.US, "%.1f", avgCpuPct)} peak_native_mb=${String.format(java.util.Locale.US, "%.1f", peakNativeMb)} counters=cumulative\n" +
                     log.toString()
@@ -3699,6 +3713,7 @@ private data class SubmenuDiagMode(
     val fixedSize: Boolean = false,
     val noShadows: Boolean = false,
     val noOverlay: Boolean = false,
+    val noClip: Boolean = false,
 )
 
 @Composable
@@ -3708,6 +3723,7 @@ private fun WaterGlassIdlePrewarm(
     glassDiffusion: Float,
 ) {
     if (!io.github.neoruaa.glasmio.glass.render.isRuntimeShaderSupported()) return
+    val accent = LocalGlassColors.current.accent
     var step by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         delay(220L)
@@ -3725,11 +3741,14 @@ private fun WaterGlassIdlePrewarm(
         delay(120L)
         withFrameNanos { }
         step = 5
+        delay(120L)
+        withFrameNanos { }
+        step = 6
     }
-    if (step !in 1..4) return
+    if (step !in 1..5) return
+    val warmSize = if (step == 3 || step == 4) Modifier.size(width = 37.dp, height = 24.dp) else Modifier.size(2.dp)
     Box(
-        Modifier
-            .size(2.dp)
+        warmSize
             .alpha(0.004f)
             .let { base ->
                 when (step) {
@@ -3753,12 +3772,25 @@ private fun WaterGlassIdlePrewarm(
                     )
                     3 -> base.drawPlainBackdrop(
                         backdrop = backdrop,
-                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        shape = { Capsule() },
                         effects = {
                             nativeControlLens(
                                 style = NativeControlLensStyle.SliderThumb,
                                 liftProgress = 0.5f,
                                 isDark = isDark,
+                                tint = accent,
+                            )
+                        },
+                    )
+                    4 -> base.drawPlainBackdrop(
+                        backdrop = backdrop,
+                        shape = { Capsule() },
+                        effects = {
+                            nativeControlLens(
+                                style = NativeControlLensStyle.SliderThumb,
+                                liftProgress = 1f,
+                                isDark = isDark,
+                                tint = accent,
                             )
                         },
                     )

@@ -56,7 +56,7 @@ internal fun GlasmioDiagnosticReportRow() {
     } else {
         GlasmioListRow(
             "Start Full Diagnostic",
-            subtitle = "Local v7 diagnostic snapshot with glass counters, shader callers, phase breakdown, and menu traces",
+            subtitle = "Local v8 diagnostic snapshot with SF var cache, glass counters, shader callers, and phase breakdown",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = {
@@ -122,7 +122,7 @@ internal fun WaterReportDialog(
     androidx.compose.runtime.key(contents) {
         AlertDialog(
             onDismissRequest = { close() },
-            title = { Text("Local diagnostic report v7") },
+            title = { Text("Local diagnostic report v8") },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                     Text(contents)

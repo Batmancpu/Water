@@ -32,9 +32,91 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.util.LruCache
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+
+/** Zero-alloc telemetry for SF Symbol font-variation caching (module-safe). */
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+object SfSymbolTelemetry {
+    @JvmField val variationFontCalls = AtomicLong(0L)
+    @JvmField val variationPaintHits = AtomicLong(0L)
+    @JvmField val variationFallbackCalls = AtomicLong(0L)
+    @JvmField val glyphMetricsHits = AtomicLong(0L)
+}
+
+private const val VariationWeightStep = 25
+private const val MaxCachedVariationWeights = 24
+private const val MaxCachedGlyphMetrics = 128
+
+private data class SfGlyphMetricsKey(
+    val codePoint: Int,
+    val weightKey: Int,
+    val requestedSizeBits: Int,
+    val iconSizeBits: Int,
+    val inkHeightBits: Int,
+    val features: String,
+    val fitToSlot: Boolean,
+    val measureInk: Boolean,
+)
+
+private data class SfGlyphMetrics(
+    val textSize: Float,
+    val bounds: Rect,
+    val inkBounds: RectF?,
+)
+
+private val sfVariationPaintCache = WeakHashMap<Typeface, HashMap<Int, Paint>>()
+private val sfFallbackTypefaceCache = WeakHashMap<Typeface, HashMap<Int, Typeface>>()
+private val sfGlyphMetricsCache = WeakHashMap<Typeface, LruCache<SfGlyphMetricsKey, SfGlyphMetrics>>()
+
+private fun getOrCreateFallbackTypeface(baseTypeface: Typeface, weight: Int): Typeface {
+    val clamped = weight.coerceIn(100, 900)
+    synchronized(sfFallbackTypefaceCache) {
+        val map = sfFallbackTypefaceCache.getOrPut(baseTypeface) { HashMap(8) }
+        map[clamped]?.let { return it }
+        SfSymbolTelemetry.variationFallbackCalls.incrementAndGet()
+        val created = Typeface.create(baseTypeface, clamped, false)
+        if (map.size < MaxCachedVariationWeights) map[clamped] = created
+        return created
+    }
+}
+
+private fun getOrCreateVariationPaint(
+    baseTypeface: Typeface,
+    weight: FontWeight,
+    weightAxis: Float?,
+): Paint {
+    if (weightAxis == null) {
+        val fallback = getOrCreateFallbackTypeface(baseTypeface, weight.weight)
+        return Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = fallback
+        }
+    }
+    val quantized = ((weightAxis / VariationWeightStep).roundToInt() * VariationWeightStep)
+        .coerceIn(100, 900)
+    val template = synchronized(sfVariationPaintCache) {
+        val map = sfVariationPaintCache.getOrPut(baseTypeface) { HashMap(12) }
+        map[quantized]?.let {
+            SfSymbolTelemetry.variationPaintHits.incrementAndGet()
+            return@synchronized it
+        }
+        val created = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = baseTypeface
+            SfSymbolTelemetry.variationFontCalls.incrementAndGet()
+            if (!setFontVariationSettings("'wght' $quantized")) {
+                typeface = getOrCreateFallbackTypeface(baseTypeface, quantized)
+            }
+        }
+        if (map.size < MaxCachedVariationWeights) map[quantized] = created
+        created
+    }
+    // Copy native Paint so callers can mutate color/textSize/features without touching the template
+    // and without re-running setFontVariationSettings or FreeType variation instantiation.
+    return Paint(template)
+}
 
 /** Code points are resolved by the SF Symbols CLI using exact-name matching. */
 @Immutable
@@ -226,7 +308,13 @@ private fun SfIconContent(
 ) {
     val toolbar = LocalSfToolbarSymbols.current
     val mirrorInLayout = mirrored && LocalLayoutDirection.current == LayoutDirection.Rtl
-    val variableWeight = if (weight == null) LocalSfIconVariableWeight.current else null
+    val variableWeight = if (weight == null) {
+        LocalSfIconVariableWeight.current?.let { raw ->
+            ((raw / VariationWeightStep).roundToInt() * VariationWeightStep)
+                .coerceIn(100, 900)
+                .toFloat()
+        }
+    } else null
     val iconWeight = weight ?: variableWeight?.let { FontWeight(it.roundToInt()) }
         ?: if (toolbar) FontWeight.Medium else FontWeight.Normal
     val density = LocalDensity.current
@@ -298,18 +386,36 @@ private fun rememberSfFontGlyph(
     measureInk: Boolean,
 ): SfGlyphDrawCache {
     val glyph = remember(codePoint) { String(Character.toChars(codePoint)) }
+    val quantizedWeightAxis = weightAxis?.let { raw ->
+        ((raw / VariationWeightStep).roundToInt() * VariationWeightStep).coerceIn(100, 900).toFloat()
+    }
     return remember(
         baseTypeface, weight, glyph, requestedSize, iconSize, fitToSlot,
-        features, requestedInkHeight, weightAxis, measureInk,
+        features, requestedInkHeight, quantizedWeightAxis, measureInk,
     ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = baseTypeface
-            if (weightAxis == null || !setFontVariationSettings("'wght' $weightAxis")) {
-                typeface = Typeface.create(baseTypeface, weight.weight, false)
-            }
+        val paint = getOrCreateVariationPaint(baseTypeface, weight, quantizedWeightAxis).apply {
             textSize = requestedSize
             textAlign = Paint.Align.LEFT
             fontFeatureSettings = features
+        }
+        val weightKey = quantizedWeightAxis?.roundToInt() ?: -weight.weight
+        val metricsKey = SfGlyphMetricsKey(
+            codePoint = codePoint,
+            weightKey = weightKey,
+            requestedSizeBits = requestedSize.toBits(),
+            iconSizeBits = iconSize.toBits(),
+            inkHeightBits = requestedInkHeight?.toBits() ?: 0,
+            features = features,
+            fitToSlot = fitToSlot,
+            measureInk = measureInk,
+        )
+        val cachedMetrics = synchronized(sfGlyphMetricsCache) {
+            sfGlyphMetricsCache[baseTypeface]?.get(metricsKey)
+        }
+        if (cachedMetrics != null) {
+            SfSymbolTelemetry.glyphMetricsHits.incrementAndGet()
+            paint.textSize = cachedMetrics.textSize
+            return@remember SfGlyphDrawCache(paint, cachedMetrics.bounds, glyph, cachedMetrics.inkBounds)
         }
         val bounds = Rect()
         paint.getTextBounds(glyph, 0, glyph.length, bounds)
@@ -335,6 +441,11 @@ private fun rememberSfFontGlyph(
             paint.getTextPath(glyph, 0, glyph.length, 0f, 0f, path)
             RectF().apply { path.computeBounds(this, true) }.takeUnless { it.isEmpty }
         } else null
+        val metrics = SfGlyphMetrics(paint.textSize, bounds, inkBounds)
+        synchronized(sfGlyphMetricsCache) {
+            val lru = sfGlyphMetricsCache.getOrPut(baseTypeface) { LruCache(MaxCachedGlyphMetrics) }
+            lru.put(metricsKey, metrics)
+        }
         SfGlyphDrawCache(paint, bounds, glyph, inkBounds)
     }
 }

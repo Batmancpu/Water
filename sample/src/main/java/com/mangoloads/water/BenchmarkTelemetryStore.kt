@@ -126,6 +126,10 @@ internal data class SubmenuIsolationResult(
     val liveBackdropNodesEnd: Long,
     val backdropLayersReleased: Long,
     val topVmaDeltas: String,
+    val sfVarCalls: Long = 0L,
+    val sfVarHits: Long = 0L,
+    val sfVarFallbacks: Long = 0L,
+    val sfGlyphHits: Long = 0L,
 )
 
 internal data class MenuOpenTrace(
@@ -320,6 +324,7 @@ internal object BenchmarkTelemetryStore {
                     "max[raw=${fmt1(r.worstRawMs)} anim=${fmt1(r.worstAnimMs)} lay=${fmt1(r.worstLayoutMs)} drw=${fmt1(r.worstDrawMs)} cmd=${fmt1(r.worstCommandsMs)} gpu=${fmt1(r.worstGpuMs)}] " +
                     "nav_drw=${r.navGlassDraws}(sub=${r.submenuNavGlassDraws}) nav_rsz=${r.navGlassResizes} sh_fx=${r.navShadowEffects} " +
                     "var(h=${r.menuWeightHits}/m=${r.menuWeightMisses}/tf=${r.menuWeightTypefaces}) " +
+                    "sf_var(c=${r.sfVarCalls}/h=${r.sfVarHits}/fb=${r.sfVarFallbacks}/gm=${r.sfGlyphHits}) " +
                     "path_op=${r.submenuPathCombines} bd_live=${r.liveBackdropNodesEnd} bd_rel=${r.backdropLayersReleased} " +
                     "vma_delta=[${r.topVmaDeltas}]",
             )

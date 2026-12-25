@@ -230,9 +230,16 @@ internal data class MenuSurfaceReveal(
 ) {
     val contentInset: Dp get() = 10.dp * progress
 
+    fun resolveContentClip(menuShape: Shape): Shape {
+        if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuContentClip) return menuShape
+        if (progress >= 0.999f && kotlin.math.abs(headingOffset.value) <= 0.5f) return menuShape
+        return contentClip(menuShape)
+    }
+
     fun contentClip(menuShape: Shape): Shape = object : Shape {
         override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
             val menu = menuShape.createOutline(size, layoutDirection, density)
+            if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuContentClip) return@with menu
             if (progress >= 1f && headingOffset == 0.dp) return@with menu
             val inset = contentInset.roundToPx().toFloat()
             val heading = Rect(
@@ -538,7 +545,8 @@ fun GlasmioContextMenu(
     )
     val menuScaleOrigin = if (menuScale is MenuScaleMotion) TransformOrigin(0.5f, 0f) else startOrigin
     val appearance = LocalGlassAppearance.current
-    val innerShadows = rememberNavigationInnerShadows(true)
+    val disableSubGlassEarly = reveal != null && io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuGlass
+    val innerShadows = rememberNavigationInnerShadows(!disableSubGlassEarly)
     val pressProgress = remember(interactiveHighlight) {
         derivedStateOf { interactiveHighlight.pressProgress }
     }
@@ -706,7 +714,7 @@ fun GlasmioContextMenu(
                             layerBlock = menuLayerBlock,
                         )
                     }
-                    val contentClip = remember(menuShape, reveal) { reveal?.contentClip(menuShape) ?: menuShape }
+                    val contentClip = remember(menuShape, reveal) { reveal?.resolveContentClip(menuShape) ?: menuShape }
                     val contents = Modifier.clip(SkiaConvexShape(contentClip)).padding(contentInset)
                         .then(
                             if (reveal != null) Modifier.wrapContentWidth(androidx.compose.ui.AbsoluteAlignment.Left, unbounded = true)

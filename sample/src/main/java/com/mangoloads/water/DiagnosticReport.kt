@@ -88,10 +88,14 @@ internal data class DiagnosticSnapshot(
     val verdicts: List<BudgetVerdict> = emptyList(),
     val leakAnalysis: LeakAnalysis = LeakAnalysis(),
     val baselineDiff: BaselineDiff? = null,
+    val sfVarCalls: Long = 0L,
+    val sfVarHits: Long = 0L,
+    val sfVarFallbacks: Long = 0L,
+    val sfGlyphHits: Long = 0L,
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER LOCAL DIAGNOSTIC REPORT v7")
+    appendLine("WATER LOCAL DIAGNOSTIC REPORT v8")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     append(DiagnosticAnalyzer.formatAiDigest(snapshot))
@@ -102,7 +106,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
     appendLine("CASCADE SUBMENU LEAK A/B (isolates +libc_malloc growth across submenu opens)")
     append(BenchmarkTelemetryStore.formatCascadeIsolationTable(snapshot.cascadeIsolationResults))
     appendLine()
-    appendLine("SUBMENU DEEP ISOLATION (pinpoints NavGlass, VarFont, FixedSize, Shadows, Overlay)")
+    appendLine("SUBMENU DEEP ISOLATION (pinpoints NavGlass, VarFont, FixedSize, Shadows, Overlay, ContentClip)")
     append(BenchmarkTelemetryStore.formatSubmenuIsolationTable(snapshot.submenuIsolationResults))
     snapshot.profilerStatus?.let { appendLine("api35_profiler_status=$it") }
     appendLine()
@@ -119,6 +123,7 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         "nav_drw=${g.navGlassDraws} sub_nav_drw=${g.submenuNavGlassDraws} nav_rsz=${g.navGlassResizes} " +
             "nav_sh_fx=${g.navShadowEffectsCreated} " +
             "var_w(h=${g.menuWeightHits}/m=${g.menuWeightMisses}/tf=${g.menuWeightTypefacesCreated}) " +
+            "sf_var(c=${snapshot.sfVarCalls}/h=${snapshot.sfVarHits}/fb=${snapshot.sfVarFallbacks}/gm=${snapshot.sfGlyphHits}) " +
             "path_op=${g.submenuPathCombines} " +
             "bd_node(c=${g.backdropNodesCreated}/d=${g.backdropNodesDetached}/live=${g.liveBackdropNodes}) " +
             "bd_rel=${g.backdropLayersReleased}",
@@ -426,6 +431,10 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
         procSelf = ProcSelfReader.read(),
         verdicts = verdicts,
         leakAnalysis = leakAnalysis,
+        sfVarCalls = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFontCalls.get(),
+        sfVarHits = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationPaintHits.get(),
+        sfVarFallbacks = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.variationFallbackCalls.get(),
+        sfGlyphHits = io.github.neoruaa.glasmio.icons.SfSymbolTelemetry.glyphMetricsHits.get(),
     )
     val baseline = DiagnosticBaselineStore.load(context)
     return if (baseline != null) {
