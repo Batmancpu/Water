@@ -2,6 +2,7 @@ package io.github.neoruaa.glasmio.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -243,8 +244,10 @@ private fun <T> AdaptiveSegmentedRenderer(
         if (dragKind != 1) (childPreview ?: actualValue)?.let { child.target(it) }
         restingFill.target(if (dragKind != 0) 0f else .8f)
     }
+    val isLifted by remember { derivedStateOf { dragKind == 1 || scale.value > 1.0001f } }
+    val useGlass = LocalGlassAppearance.current.usesRefraction && isLifted
     val source = rememberLayerBackdrop()
-    val lensSource = rememberControlLensSource(backdrop, active = LocalGlassAppearance.current.usesBackdrop)
+    val lensSource = rememberControlLensSource(backdrop, active = useGlass)
     val combined = rememberCombinedBackdrop(lensSource.backdrop, source)
     val lensOverlay = rememberSheetControlLensOverlay()
     val trackColor = colors.systemGray5
@@ -465,12 +468,14 @@ private fun <T> AdaptiveSegmentedRenderer(
                     },
             ) {
                 Box(Modifier.fillMaxSize().elasticTrack(stretch, ltr).background(trackColor, ConvexCapsule))
-                Box(
-                    Modifier.fillMaxSize().clearAndSetSemantics { }.alpha(0f).layerBackdrop(source),
-                ) {
-                    Box(Modifier.fillMaxSize().elasticTrack(stretch, ltr).background(trackColor, ConvexCapsule))
-                    AdaptiveContents(items, selectedIndex, adaptiveIndex, geometry, expansion.value,
-                        itemContent, thumbContent, Modifier.fillMaxSize().clip(ConvexCapsule))
+                if (useGlass) {
+                    Box(
+                        Modifier.fillMaxSize().clearAndSetSemantics { }.alpha(0f).layerBackdrop(source),
+                    ) {
+                        Box(Modifier.fillMaxSize().elasticTrack(stretch, ltr).background(trackColor, ConvexCapsule))
+                        AdaptiveContents(items, selectedIndex, adaptiveIndex, geometry, expansion.value,
+                            itemContent, thumbContent, Modifier.fillMaxSize().clip(ConvexCapsule))
+                    }
                 }
                 // Ordinary cells share a matched background pill. The adaptive glass thumb is separate.
                 if (lastOrdinaryIndex >= 0 && items.getOrNull(lastOrdinaryIndex)?.first !in hiddenItems && ordinaryOpacity.value > .0001f) {
@@ -504,16 +509,27 @@ private fun <T> AdaptiveSegmentedRenderer(
                             translationX = if (ltr) shift else -shift
                         }
                         .clearAndSetSemantics { }
-                    GlassSurface(
-                        modifier = thumbModifier.alpha(
-                            expansion.value.coerceIn(0f, 1f) * if (!enabled && overlay != null && lifted()) .45f else 1f,
-                        ),
-                        backdrop = combined, shape = Capsule(), material = NavigationGlassMaterial.Clear,
-                        navigationSurfaceColor = null, onClick = null,
-                        pressHighlight = null,
-                    ) {
-                        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = restingFill.value.coerceIn(0f, 1f)), ConvexCapsule))
-                        AdaptiveThumbGlyph(thumbContent, Color.Black)
+                    if (useGlass) {
+                        GlassSurface(
+                            modifier = thumbModifier.alpha(
+                                expansion.value.coerceIn(0f, 1f) * if (!enabled && overlay != null && lifted()) .45f else 1f,
+                            ),
+                            backdrop = combined, shape = Capsule(), material = NavigationGlassMaterial.Clear,
+                            navigationSurfaceColor = null, onClick = null,
+                            pressHighlight = null,
+                        ) {
+                            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = restingFill.value.coerceIn(0f, 1f)), ConvexCapsule))
+                            AdaptiveThumbGlyph(thumbContent, Color.Black)
+                        }
+                    } else {
+                        Box(
+                            modifier = thumbModifier
+                                .alpha(expansion.value.coerceIn(0f, 1f))
+                                .background(Color.White.copy(alpha = restingFill.value.coerceIn(0f, 1f)), ConvexCapsule)
+                                .border(0.5.dp, Color.Black.copy(alpha = 0.08f), ConvexCapsule),
+                        ) {
+                            AdaptiveThumbGlyph(thumbContent, Color.Black)
+                        }
                     }
                 }
                 AdaptiveCells(geometry, Modifier.fillMaxSize()) { index ->

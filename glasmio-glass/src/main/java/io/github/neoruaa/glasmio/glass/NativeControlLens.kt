@@ -91,7 +91,8 @@ fun BackdropEffectScope.nativeControlLens(
     // Only held/overshooting private Tab bodies have zero idle-backdrop opacity.
     val heldTab = tab && !fullyResting && rest == 0f &&
         scope.supportsNativeControlLensPlaneStages && scope.supportsNativeControlLensConsumerSharing
-    val producesBlur = blur > 0f && !heldTab
+    val keepSmallBlurSlot = small && !fullyResting
+    val producesBlur = (blur > 0f || keepSmallBlurSlot) && !heldTab
     // CA gaussianBlur is an independent layer, not the regular material's variable-blur
     // pyramid. HWUI supplies this sampler adapter; the two native optical kernels below
     // retain their own recovered signed displacement and spectral sampling equations.

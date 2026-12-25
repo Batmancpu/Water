@@ -462,7 +462,7 @@ fun GlasmioSlider(
                         },
                     )
                 }
-                val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0f } }
+                val isLifted by remember(animation) { derivedStateOf { animation.pressProgress > 0.0001f } }
                 val restingThumbModifier = remember(thumbTint) {
                     Modifier.drawBehind {
                         val radius = CornerRadius(size.height / 2f)

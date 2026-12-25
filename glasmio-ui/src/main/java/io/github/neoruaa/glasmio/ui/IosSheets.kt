@@ -715,11 +715,12 @@ fun GlasmioBottomSheet(
                             interactionSource = null, indication = null, onClick = dismiss,
                         ) else Modifier),
                 )
-                val glass = remember(sheetState) { Animatable(1f) }
-                val glassFractionProvider = remember(glass) { { glass.value } }
                 val largeBackground by remember(frame) {
                     derivedStateOf(structuralEqualityPolicy()) { frame.value.expansionProgress > 0.5f }
                 }
+                val initialGlass = if (controllerTop != null && largeBackground) 0f else 1f
+                val glass = remember(sheetState) { Animatable(initialGlass) }
+                val glassFractionProvider = remember(glass) { { glass.value } }
                 val fittedAvoidingKeyboard = fittedKeyboardOverlap > 0f || (fittedKeyboardExpansion ?: 0f) > 0f
                 val fixesFittedViewport = contentSized && (fittedAvoidingKeyboard || dismissalLayoutTop != null) &&
                     fittedHeight != null
@@ -731,8 +732,7 @@ fun GlasmioBottomSheet(
                         height.roundToInt().coerceAtLeast(1)
                     }
                 }
-                val closing = controllerTop != null && sheetState.targetValue == GlasmioSheetValue.Hidden
-                val targetGlassFraction = if (largeBackground && !closing && sheetState.isVisible) 0f else 1f
+                val targetGlassFraction = if (largeBackground) 0f else 1f
                 LaunchedEffect(targetGlassFraction) {
                     glass.animateTo(
                         targetGlassFraction,

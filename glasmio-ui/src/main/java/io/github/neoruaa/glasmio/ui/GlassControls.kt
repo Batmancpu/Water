@@ -264,7 +264,7 @@ fun GlasmioSwitch(
     ) {
         Box(
             Modifier
-                .then(if (appearance.usesRefraction && isLifted) Modifier.layerBackdrop(trackBackdrop, reuseContent = true) else Modifier)
+                .then(if (appearance.usesRefraction) Modifier.layerBackdrop(trackBackdrop, reuseContent = true) else Modifier)
                 .drawWithCache {
                     val outline = ConvexCapsule.createOutline(size, layoutDirection, this)
                     onDrawBehind { drawOutline(outline, trackColor.value) }

@@ -8,6 +8,8 @@ import io.github.neoruaa.glasmio.icons.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -147,7 +149,7 @@ fun GlasmioColorPicker(
     labels: GlasmioColorPickerLabels = GlasmioColorPickerLabels(),
     eyedropperSource: ImageBitmap? = null,
 ) {
-    var sampling by remember(visible, eyedropperSource) { mutableStateOf(false) }
+    var sampling by remember(eyedropperSource) { mutableStateOf(false) }
     var mode by remember { mutableIntStateOf(0) }
     var color by remember { mutableStateOf(selectedColor) }
     var pendingColor by remember { mutableStateOf<Color?>(null) }
@@ -189,6 +191,7 @@ fun GlasmioColorPicker(
     LaunchedEffect(visible) {
         if (visible) {
             mode = 0
+            sampling = false
             scrollState.scrollTo(0)
         }
     }
@@ -400,7 +403,7 @@ private fun ColorChannelSlider(
     }
     val trackBackdrop = rememberLayerBackdrop()
     val lensOverlay = rememberSheetControlLensOverlay()
-    val lensSource = rememberControlLensSource(active = appearance.usesRefraction)
+    val lensSource = rememberControlLensSource(active = useGlass)
     val thumbBackdrop = rememberCombinedBackdrop(lensSource.backdrop, trackBackdrop)
     BoxWithConstraints(
         modifier.swipeBackExcluded()
@@ -682,17 +685,57 @@ private fun ColorPickerGrid(color: Color, onPick: (Color) -> Unit) {
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().clip(ColorPickerSwatchShape)) {
-            IosColorGrid.forEachIndexed { r, row ->
-                val rowArgbs = IosColorGridArgb[r]
-                val rowLabels = IosColorGridLabels[r]
-                Row(Modifier.fillMaxWidth().weight(1f)) {
-                    row.forEachIndexed { c, swatch ->
-                        GridCell(swatch, rowLabels[c], rowArgbs[c] == opaqueColor, latestPick)
+        Box(
+            Modifier.fillMaxSize()
+                .clip(ColorPickerSwatchShape)
+                .semantics {
+                    contentDescription = "Color grid"
+                    stateDescription = "#%06X".format(opaqueColor and 0xffffff)
+                }
+                .pointerInput(latestPick) {
+                    detectTapGestures { pos ->
+                        if (size.width <= 0 || size.height <= 0) return@detectTapGestures
+                        val c = (pos.x / size.width * 12f).toInt().coerceIn(0, 11)
+                        val r = (pos.y / size.height * 10f).toInt().coerceIn(0, 9)
+                        latestPick.value(IosColorGrid[r][c])
                     }
                 }
-            }
-        }
+                .pointerInput(latestPick) {
+                    detectDragGestures { change, _ ->
+                        if (size.width <= 0 || size.height <= 0) return@detectDragGestures
+                        val pos = change.position
+                        val c = (pos.x / size.width * 12f).toInt().coerceIn(0, 11)
+                        val r = (pos.y / size.height * 10f).toInt().coerceIn(0, 9)
+                        latestPick.value(IosColorGrid[r][c])
+                    }
+                }
+                .drawWithCache {
+                    val cellW = size.width / 12f
+                    val cellH = size.height / 10f
+                    val cellSize = Size(cellW, cellH)
+                    val strokeWidth = 2.dp.toPx()
+                    val stroke = Stroke(width = strokeWidth)
+                    onDrawBehind {
+                        for (r in 0 until 10) {
+                            val rowColors = IosColorGrid[r]
+                            val rowArgbs = IosColorGridArgb[r]
+                            val top = r * cellH
+                            for (c in 0 until 12) {
+                                val topLeft = Offset(c * cellW, top)
+                                drawRect(color = rowColors[c], topLeft = topLeft, size = cellSize)
+                                if (rowArgbs[c] == opaqueColor) {
+                                    drawRect(
+                                        color = Color.White,
+                                        topLeft = Offset(topLeft.x + strokeWidth / 2f, topLeft.y + strokeWidth / 2f),
+                                        size = Size((cellW - strokeWidth).coerceAtLeast(0f), (cellH - strokeWidth).coerceAtLeast(0f)),
+                                        style = stroke,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+        )
     }
 }
 

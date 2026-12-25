@@ -677,10 +677,12 @@ internal class NativeGlassAtlasPasses(private val context: GraphicsContext) {
             maxOf(atlas.baseSize.width, scene.width),
             maxOf(plane.bottom, scene.height),
         )
-        record(stages[0], support, sourceBlock)
+        val recordSupport = if (fullHardwareBacking) support.withFullHardwareBacking() else support
+        record(stages[0], recordSupport, sourceBlock)
         val planeSize = IntSize(plane.width, plane.height)
+        val recordPlaneSize = if (fullHardwareBacking) planeSize.withFullHardwareBacking() else planeSize
         var environment: RecordingContext? = null
-        record(stages[1], planeSize) {
+        record(stages[1], recordPlaneSize) {
             environment = recordingContext()
             translate(-plane.left.toFloat(), -plane.top.toFloat()) { drawLayer(stages[0]) }
         }
@@ -689,7 +691,7 @@ internal class NativeGlassAtlasPasses(private val context: GraphicsContext) {
         // Stage 2 references only the private stage 1 RenderNode, whose input stays live.
         if (recordedControl !== atlas || controlInput !== stages[1] || controlOutput !== stages[2] ||
             controlContext != environment || environment?.hardware != true) {
-            record(stages[2], planeSize) { drawLayer(stages[1]) }
+            record(stages[2], recordPlaneSize) { drawLayer(stages[1]) }
         }
         if (stages.size == 4) {
             // Reconstruct the original three input planes inside the existing scene

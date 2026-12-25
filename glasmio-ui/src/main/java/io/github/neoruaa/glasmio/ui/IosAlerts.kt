@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.imeAnimationTarget
@@ -151,16 +152,18 @@ fun GlasmioAlertDialog(
     val currentVisible by rememberUpdatedState(visible)
     val colors = LocalGlassColors.current
     val dimAmount = if (colors.isDark) 0.2f else 0.08f
-    val fullScreenProperties = DialogProperties(
-        dismissOnBackPress = properties.dismissOnBackPress,
-        dismissOnClickOutside = properties.dismissOnClickOutside,
-        securePolicy = properties.securePolicy,
-        usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false,
-        windowTitle = properties.windowTitle,
-        windowType = properties.windowType,
-        windowToken = properties.windowToken,
-    )
+    val fullScreenProperties = remember(properties) {
+        DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress,
+            dismissOnClickOutside = properties.dismissOnClickOutside,
+            securePolicy = properties.securePolicy,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            windowTitle = properties.windowTitle,
+            windowType = properties.windowType,
+            windowToken = properties.windowToken,
+        )
+    }
     val dismiss = { if (visible) onDismissRequest() }
     Dialog(onDismissRequest = dismiss, properties = fullScreenProperties) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -205,24 +208,30 @@ fun GlasmioAlertDialog(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.glasmioSafeDrawing.union(WindowInsets.ime))
-                        // Fade the viewport backing so the panel's exterior shadows stay inside
-                        // the alpha layer. A panel-sized offscreen layer would crop those shadows.
-                        .graphicsLayer {
-                            scaleX = scale.value
-                            scaleY = scale.value
-                            alpha = opacity.value
-                        },
+                        .windowInsetsPadding(WindowInsets.glasmioSafeDrawing.union(WindowInsets.ime)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    AlertSurface(
-                        modifier = modifier.align(Alignment.Center)
-                            .then(if (visible) Modifier else Modifier.clearAndSetSemantics {}),
-                        backdrop = backdrop,
-                        title = title,
-                        message = message,
-                        dimAmount = 0f,
-                        titleContent = titleContent,
-                        sourceView = sourceView,
+                    Box(
+                        Modifier
+                            .wrapContentSize()
+                            .padding(48.dp)
+                            // Keep exterior shadows inside the alpha layer while shrinking the
+                            // offscreen backing from full-screen to panel + shadow margin.
+                            .graphicsLayer {
+                                scaleX = scale.value
+                                scaleY = scale.value
+                                alpha = opacity.value
+                            },
+                    ) {
+                        AlertSurface(
+                            modifier = modifier
+                                .then(if (visible) Modifier else Modifier.clearAndSetSemantics {}),
+                            backdrop = backdrop,
+                            title = title,
+                            message = message,
+                            dimAmount = 0f,
+                            titleContent = titleContent,
+                            sourceView = sourceView,
                         isPresentationSettled = isPresentationSettled,
                     ) {
                         content()
@@ -275,6 +284,7 @@ fun GlasmioAlertDialog(
                                 }
                             }
                         }
+                    }
                     }
                 }
                 if (!visible) {
