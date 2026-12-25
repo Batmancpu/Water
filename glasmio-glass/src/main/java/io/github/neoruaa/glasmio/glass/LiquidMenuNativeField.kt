@@ -24,7 +24,15 @@ object LiquidMenuNativeField {
         weights: FloatArray,
         radius: Int,
         rgba: FloatArray,
-    ): Boolean = available && buildNative(geometry, originX, originY, step, width, height, weights, radius, rgba)
+    ): Boolean {
+        val start = System.nanoTime()
+        val ok = available && buildNative(geometry, originX, originY, step, width, height, weights, radius, rgba)
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.sdfBuilds.incrementAndGet()
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.sdfBuildNs.addAndGet((System.nanoTime() - start).coerceAtLeast(0L))
+        if (ok) io.github.neoruaa.glasmio.glass.render.GlassTelemetry.sdfBuildNative.incrementAndGet()
+        else io.github.neoruaa.glasmio.glass.render.GlassTelemetry.sdfBuildFallback.incrementAndGet()
+        return ok
+    }
 
     fun pack(rgba: FloatArray, width: Int, height: Int, rowBytes: Int, target: ByteBuffer): Boolean =
         available && target.isDirect && packNative(rgba, width, height, rowBytes, target)

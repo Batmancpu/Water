@@ -41,19 +41,48 @@ internal fun GlasmioDiagnosticReportRow() {
     val lab = LocalWaterLab.current
     if (lab != null) {
         GlasmioListRow(
+            "Run Menu Glass A/B Isolation",
+            subtitle = "~15s · compares Full vs NoMorph vs NoFieldTex vs NoGlassFX on cascading menu",
+            showTopSeparator = true,
+            showDisclosure = true,
+            onClick = {
+                lab.menuIsolationOnly = true
+                lab.realTouch = false
+                lab.running = true
+            },
+        )
+        GlasmioListRow(
             "Run full benchmark",
             subtitle = "In-app touch & state stress · Light + Dark · Slow + Rapid · every control · local report",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = {
+                lab.menuIsolationOnly = false
                 lab.realTouch = true
                 lab.running = true
             },
         )
     }
+    var profilerStatus by remember { mutableStateOf("Saves locally to app-private storage; never uploads") }
+    if (Build.VERSION.SDK_INT >= 35) {
+        GlasmioListRow(
+            "Capture native heap profile (API 35+)",
+            subtitle = profilerStatus,
+            showTopSeparator = true,
+            showDisclosure = true,
+            onClick = { LocalProfiler.requestNativeHeapProfile(context) { profilerStatus = it } },
+        )
+        GlasmioListRow(
+            "Capture system trace (API 35+)",
+            subtitle = "Local Perfetto trace for menu FPS drops; no network",
+            showTopSeparator = true,
+            showDisclosure = true,
+            onClick = { LocalProfiler.requestSystemTrace(context) { profilerStatus = it } },
+        )
+    }
     GlasmioListRow(
         "Create diagnostic report",
-        subtitle = "Local device and rendering baseline; nothing uploads automatically",
+        subtitle = "Local v5 report with glass counters, menu A/B table, and recent menu opens",
         showTopSeparator = true,
         showDisclosure = true,
         onClick = {

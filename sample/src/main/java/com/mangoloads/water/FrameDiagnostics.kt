@@ -464,4 +464,116 @@ internal object FrameDiagnostics {
             firstDrawCount = totalFirstDraws,
         )
     }
+
+    internal data class WindowFrameSummary(
+        val totalFrames: Int,
+        val lateFrames: Int,
+        val p95Ms: Float,
+        val worstRawMs: Float,
+        val worstAnimMs: Float,
+        val worstLayoutMs: Float,
+        val worstDrawMs: Float,
+        val worstCommandsMs: Float,
+        val worstGpuMs: Float,
+    )
+
+    fun quickSummary(): WindowFrameSummary = synchronized(lock) {
+        if (count == 0) {
+            return@synchronized WindowFrameSummary(0, 0, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        }
+        val samples = LongArray(count) { durationsNanos[(first + it) % limit] }
+        var late = 0
+        var wRaw = 0L; var wAnim = 0L; var wLay = 0L; var wDraw = 0L; var wCmd = 0L; var wGpu = 0L
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            if (samples[i] > periodsNanos[k]) late++
+            if (rawNanos[k] > wRaw) wRaw = rawNanos[k]
+            if (animNanos[k] > wAnim) wAnim = animNanos[k]
+            if (layoutNanos[k] > wLay) wLay = layoutNanos[k]
+            if (drawNanos[k] > wDraw) wDraw = drawNanos[k]
+            if (commandsNanos[k] > wCmd) wCmd = commandsNanos[k]
+            if (gpuNanos[k] > wGpu) wGpu = gpuNanos[k]
+        }
+        samples.sort()
+        val p95Idx = (ceil(0.95 * samples.size).toInt() - 1).coerceIn(0, samples.lastIndex)
+        WindowFrameSummary(
+            totalFrames = count,
+            lateFrames = late,
+            p95Ms = samples[p95Idx] / 1e6f,
+            worstRawMs = wRaw / 1e6f,
+            worstAnimMs = wAnim / 1e6f,
+            worstLayoutMs = wLay / 1e6f,
+            worstDrawMs = wDraw / 1e6f,
+            worstCommandsMs = wCmd / 1e6f,
+            worstGpuMs = wGpu / 1e6f,
+        )
+    }
+
+    fun groupSummaries(): List<BudgetVerdict> = synchronized(lock) {
+        if (count == 0) return@synchronized emptyList()
+        val groups = LinkedHashMap<Int, MutableList<Int>>()
+        for (i in 0 until count) {
+            val k = (first + i) % limit
+            val key = (stageIdPerSample[k] shl 1) or if (isDialogPerSample[k]) 1 else 0
+            groups.getOrPut(key) { ArrayList() }.add(i)
+        }
+        val out = ArrayList<BudgetVerdict>(groups.size)
+        for ((key, indices) in groups) {
+            val name = stageNames.getOrElse(key ushr 1) { "Other" } +
+                if ((key and 1) == 1) "/sheet" else "/activity"
+            val adj = LongArray(indices.size)
+            var late = 0
+            var severe = 0
+            var streak = 0
+            var maxStreak = 0
+            var sumOverrun = 0L
+            var maxRaw = 0L
+            var maxCmd = 0L
+            var maxGpu = 0L
+            var maxVsync = 0L
+            var periodSum = 0.0
+            for (pos in indices.indices) {
+                val k = (first + indices[pos]) % limit
+                val d = durationsNanos[k]
+                val p = periodsNanos[k]
+                adj[pos] = d
+                periodSum += p
+                if (d > p) {
+                    late++
+                    streak++
+                    if (streak > maxStreak) maxStreak = streak
+                } else streak = 0
+                if (d - p >= p) severe++
+                val ov = overrunNanos[k]
+                if (ov > 0L) sumOverrun += ov
+                if (rawNanos[k] > maxRaw) maxRaw = rawNanos[k]
+                if (commandsNanos[k] > maxCmd) maxCmd = commandsNanos[k]
+                if (gpuNanos[k] > maxGpu) maxGpu = gpuNanos[k]
+                if (vsyncDelayNanos[k] > maxVsync) maxVsync = vsyncDelayNanos[k]
+            }
+            adj.sort()
+            val p95 = adj[(adj.size * 95 - 1).coerceAtLeast(0) / 100] / 1e6f
+            val p99 = adj[(adj.size * 99 - 1).coerceAtLeast(0) / 100] / 1e6f
+            val periodMs = ((periodSum / indices.size) / 1e6).toFloat().coerceAtLeast(8.33f)
+            val sumMs = sumOverrun / 1e6f
+            val maxRawMs = maxRaw / 1e6f
+            out += BudgetVerdict(
+                name = name,
+                lateCount = late,
+                sampleCount = indices.size,
+                sumOverrunMs = sumMs,
+                p95Ms = p95,
+                p99Ms = p99,
+                maxRawMs = maxRawMs,
+                cmdMaxMs = maxCmd / 1e6f,
+                gpuMaxMs = maxGpu / 1e6f,
+                vsyncMaxMs = maxVsync / 1e6f,
+                overrunGePeriod = severe,
+                maxStreak = maxStreak,
+                grade = DiagnosticAnalyzer.gradeGroup(p95, sumMs, maxRawMs, severe, maxStreak, periodMs),
+            )
+        }
+        out.sortByDescending { it.sumOverrunMs }
+        out
+    }
 }

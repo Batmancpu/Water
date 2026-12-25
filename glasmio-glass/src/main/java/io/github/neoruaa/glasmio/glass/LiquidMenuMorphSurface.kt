@@ -187,6 +187,7 @@ fun LiquidMenuMorphSurface(
         val crop = retainedPortal.currentSourceBounds
         if (drawCache.recordedSource !== retainedPortal || drawCache.recordedSourceBounds != crop) {
             sourceContents.clip = true
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphSourceRecordings.incrementAndGet()
             sourceContents.record(IntSize(ceil(crop.width).toInt(), ceil(crop.height).toInt())) {
                 withTransform({ translate(-crop.left, -crop.top) }) { drawLayer(retainedPortal.layer) }
             }
@@ -259,6 +260,8 @@ fun LiquidMenuMorphSurface(
             .then(if (panelTransform == null) highlight.gestureModifier else Modifier)
             .then(if (exportChildBackdrop) Modifier.layerBackdrop(childBackdrop).trackBackdropPosition(childBackdrop) else Modifier)
             .drawWithContent {
+                val morphDrawStart = System.nanoTime()
+                try {
                 val host = coordinates ?: return@drawWithContent
                 val frame = motion.frame
                 // The handoff frame uses the button's lens. Fade the extra menu
@@ -669,6 +672,7 @@ class LiquidMenuFieldTexture {
         if (value == null) {
             // Runtime shaders bind the empty field below. Their older native display
             // lists keep their own bitmap references until rendering has finished.
+            if (current != null) io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldBitmapsCleared.incrementAndGet()
             current = null
             upload = null
             generation = Long.MIN_VALUE
@@ -677,9 +681,11 @@ class LiquidMenuFieldTexture {
         origin = value.origin + offset
         if (previous === value && generation == value.generation) {
             uploadsSkipped.incrementAndGet()
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldUploadsSkipped.incrementAndGet()
             return
         }
         generation = value.generation
+        val uploadStart = System.nanoTime()
         // RenderEffect snapshots retain their child shader's pixels by reference. A field
         // nested in RuntimeShader is not covered by HWUI's direct BitmapShader pinning.
         // Publish each generation once, then leave it untouched until its last native
@@ -688,6 +694,8 @@ class LiquidMenuFieldTexture {
             false, ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB)).apply { setPremultiplied(false) }
         bitmapsAllocated.incrementAndGet()
         bitmapBytesAllocated.addAndGet(bitmap.byteCount.toLong())
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldBitmapsAllocated.incrementAndGet()
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldBitmapBytes.addAndGet(bitmap.byteCount.toLong())
         // copyPixelsFromBuffer copies synchronously; reuse a single shared direct upload buffer.
         val bytes = acquireUploadBuffer(bitmap.byteCount)
         val stride = bitmap.rowBytes
@@ -703,6 +711,7 @@ class LiquidMenuFieldTexture {
         current = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             if (isRuntimeShaderSupported()) setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
         }
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.fieldUploadNs.addAndGet((System.nanoTime() - uploadStart).coerceAtLeast(0L))
     }
 }
 
@@ -721,7 +730,7 @@ fun bindLiquidMenuField(
     coordinateScale: Offset = Offset(1f, 1f),
     coordinateOffset: Offset = Offset.Zero,
 ) {
-    val input = field?.input
+    val input = if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture) null else field?.input
     shader.setInputBuffer("smoothedField", input ?: EmptyLiquidMenuField)
     shader.setFloatUniform("smoothedFieldEnabled", if (input != null) 1f else 0f)
     val step = field?.step ?: 1f

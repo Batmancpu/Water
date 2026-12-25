@@ -12,6 +12,8 @@ import android.os.Debug
 import android.os.PowerManager
 import android.os.Process
 import android.view.WindowManager
+import io.github.neoruaa.glasmio.glass.render.GlassTelemetry
+import io.github.neoruaa.glasmio.glass.render.GlassTelemetrySnapshot
 import java.util.Locale
 
 internal data class DiagnosticSnapshot(
@@ -48,7 +50,10 @@ internal data class DiagnosticSnapshot(
     val processCpuMs: Long? = null,
     val gcCount: String = "unavailable",
     val gcTimeMs: String = "unavailable",
+    val blockingGcCount: String = "unavailable",
+    val blockingGcTimeMs: String = "unavailable",
     val nativeHeapSizeMb: Long? = null,
+    val nativeHeapFreeMb: Long? = null,
     val hardware: String = "unknown",
     val socModel: String = "unknown",
     val board: String = "unknown",
@@ -71,6 +76,11 @@ internal data class DiagnosticSnapshot(
     val shaderPoolMisses: Long = 0L,
     val shaderAuxHits: Long = 0L,
     val shaderAuxMisses: Long = 0L,
+    val glassTelemetry: GlassTelemetrySnapshot = GlassTelemetrySnapshot(),
+    val cascadeStats: CascadeStats = CascadeStats(),
+    val checkpoints: List<CheckpointRecord> = emptyList(),
+    val isolationResults: List<MenuIsolationResult> = emptyList(),
+    val userMenuTraces: List<MenuOpenTrace> = emptyList(),
     val procSelf: ProcSelfMetrics = ProcSelfMetrics(),
     val verdicts: List<BudgetVerdict> = emptyList(),
     val leakAnalysis: LeakAnalysis = LeakAnalysis(),
@@ -78,10 +88,53 @@ internal data class DiagnosticSnapshot(
 )
 
 internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buildString {
-    appendLine("WATER LOCAL DIAGNOSTIC REPORT v4")
+    appendLine("WATER LOCAL DIAGNOSTIC REPORT v5")
     appendLine("This report is generated on-device after a user action. No automatic upload.")
     appendLine()
     append(DiagnosticAnalyzer.formatAiDigest(snapshot))
+    appendLine()
+    appendLine("MENU GLASS A/B ISOLATION (A=Full, B=NoMorph, C=NoFieldTex, D=NoGlassFX)")
+    append(BenchmarkTelemetryStore.formatIsolationTable(snapshot.isolationResults))
+    appendLine()
+    appendLine("RECENT USER MENU OPENS (captures your actual menu open/close experience)")
+    append(BenchmarkTelemetryStore.formatUserMenuTraces(snapshot.userMenuTraces))
+    appendLine()
+    appendLine("GLASS ENGINE COUNTERS (cumulative, zero-alloc)")
+    val g = snapshot.glassTelemetry
+    appendLine(
+        "raw_shader_compiles=${g.rawShaderCompiles} raw_shader_compile_ms=${"%.2f".format(Locale.ROOT, g.rawShaderCompileNs / 1e6)} " +
+            "menu_raw_compiles=${g.menuRawShaderCompiles} aux_evictions=${g.auxEvictions}",
+    )
+    appendLine(
+        "shpool=${g.shaderPoolHits}/${g.shaderPoolMisses} shaux=${g.shaderAuxHits}/${g.shaderAuxMisses} " +
+            "render_fx=${g.renderEffectsCreated} blur_fx=${g.blurEffectsCreated} chain_fx=${g.chainEffectsCreated}",
+    )
+    appendLine(
+        "sdf_builds=${g.sdfBuilds} (native=${g.sdfBuildNative} fallback=${g.sdfBuildFallback}) " +
+            "sdf_ms=${"%.2f".format(Locale.ROOT, g.sdfBuildNs / 1e6)}",
+    )
+    appendLine(
+        "field_allocs=${g.fieldBitmapsAllocated} field_cleared=${g.fieldBitmapsCleared} field_live=${g.liveFieldBitmaps} " +
+            "field_mb=${"%.2f".format(Locale.ROOT, g.fieldBitmapBytes / (1024f * 1024f))} " +
+            "field_skipped=${g.fieldUploadsSkipped} field_upload_ms=${"%.2f".format(Locale.ROOT, g.fieldUploadNs / 1e6)}",
+    )
+    appendLine(
+        "morph_frames=${g.morphFramesDrawn} morph_draw_ms=${"%.2f".format(Locale.ROOT, g.morphDrawNs / 1e6)} " +
+            "morph_peak_ms=${"%.2f".format(Locale.ROOT, g.morphPeakDrawNs / 1e6)} " +
+            "morph_src_rec=${g.morphSourceRecordings} morph_portal_draws=${g.morphPortalDraws} " +
+            "morph_rend_created=${g.morphRenderersCreated} morph_rend_released=${g.morphRenderersReleased} live=${g.liveMorphRenderers}",
+    )
+    val c = snapshot.cascadeStats
+    if (c.nativeSlopeMbPerOpen != null) {
+        appendLine(
+            "cascade_delta slope_mb_per_open=${"%.2f".format(Locale.ROOT, c.nativeSlopeMbPerOpen)} " +
+                "libc_malloc_delta_mb=${c.libcMallocDeltaMb?.let { "%.1f".format(Locale.ROOT, it) } ?: "na"} " +
+                "dev_mali_delta_mb=${c.devMaliDeltaMb?.let { "%.1f".format(Locale.ROOT, it) } ?: "na"} " +
+                "raw_shader_delta=${c.rawShaderCompilesDelta ?: "na"} " +
+                "shpool_misses_after_first=${c.shpoolMissesAfterFirst ?: "na"} " +
+                "live_rend=${c.liveRenderersAtEnd ?: "na"}",
+        )
+    }
     appendLine()
     appendLine("PER-ELEMENT BUDGET TABLE (60 Hz target = 16.67 ms)")
     if (snapshot.verdicts.isEmpty()) {
@@ -93,7 +146,9 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
                     "sum=${"%.1f".format(Locale.ROOT, v.sumOverrunMs)}ms " +
                     "p95=${"%.2f".format(Locale.ROOT, v.p95Ms)}ms " +
                     "p99=${"%.2f".format(Locale.ROOT, v.p99Ms)}ms " +
-                    "max=${"%.1f".format(Locale.ROOT, v.maxRawMs)}ms",
+                    "max=${"%.1f".format(Locale.ROOT, v.maxRawMs)}ms " +
+                    "cmd_max=${"%.1f".format(Locale.ROOT, v.cmdMaxMs)}ms " +
+                    "gpu_max=${"%.1f".format(Locale.ROOT, v.gpuMaxMs)}ms",
             )
         }
     }
@@ -155,8 +210,16 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         )
     }
     appendLine("java_heap_used_mb=${snapshot.javaHeapUsedMb}; java_heap_max_mb=${snapshot.javaHeapMaxMb}")
-    appendLine("native_heap_used_mb=${snapshot.nativeHeapUsedMb}; native_heap_size_mb=${snapshot.nativeHeapSizeMb?.toString() ?: "unavailable"}")
-    appendLine("process_cpu_ms=${snapshot.processCpuMs?.toString() ?: "unavailable"}; gc_count=${snapshot.gcCount}; gc_time_ms=${snapshot.gcTimeMs}")
+    appendLine(
+        "native_heap_used_mb=${snapshot.nativeHeapUsedMb}; " +
+            "native_heap_size_mb=${snapshot.nativeHeapSizeMb?.toString() ?: "unavailable"}; " +
+            "native_heap_free_mb=${snapshot.nativeHeapFreeMb?.toString() ?: "unavailable"}",
+    )
+    appendLine(
+        "process_cpu_ms=${snapshot.processCpuMs?.toString() ?: "unavailable"}; " +
+            "gc_count=${snapshot.gcCount}; gc_time_ms=${snapshot.gcTimeMs}; " +
+            "blocking_gc_count=${snapshot.blockingGcCount}; blocking_gc_time_ms=${snapshot.blockingGcTimeMs}",
+    )
     snapshot.artAllocBytes?.let { alloc ->
         val freed = snapshot.artFreedBytes ?: 0L
         appendLine(
@@ -173,6 +236,23 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         "shader_pool_hits=${snapshot.shaderPoolHits} shader_pool_misses=${snapshot.shaderPoolMisses} " +
             "aux_hits=${snapshot.shaderAuxHits} aux_misses=${snapshot.shaderAuxMisses}",
     )
+    if (snapshot.checkpoints.isNotEmpty()) {
+        appendLine("CHECKPOINT MEMORY, PROC & GLASS DELTAS")
+        snapshot.checkpoints.forEach { cp ->
+            appendLine(
+                "${cp.name} t=${cp.elapsedMs}ms " +
+                    "nat=${"%.1f".format(Locale.ROOT, cp.nativeBytes / (1024f * 1024f))}MB(${"%+.1f".format(Locale.ROOT, cp.nativeDeltaMb)}) " +
+                    "pss=${cp.pssKb / 1024}MB gfx=${cp.graphicsPssKb / 1024}MB " +
+                    "malloc=${"%.1f".format(Locale.ROOT, cp.libcMallocMb)}MB mali=${"%.1f".format(Locale.ROOT, cp.devMaliMb)}MB " +
+                    "raw_sh=${cp.rawShaderCompiles}(${"%.0f".format(Locale.ROOT, cp.shaderCompileMs)}ms) " +
+                    "shpool=${cp.shpoolHits}/${cp.shpoolMisses} shaux=${cp.shauxHits}/${cp.shauxMisses} " +
+                    "field=${cp.fieldAllocs}(${"%.1f".format(Locale.ROOT, cp.fieldMb)}MB) " +
+                    "sdf=${cp.sdfBuilds}(${"%.0f".format(Locale.ROOT, cp.sdfBuildMs)}ms) " +
+                    "fx=${cp.renderEffects} morph=${cp.morphFrames}f/${"%.0f".format(Locale.ROOT, cp.morphDrawMs)}ms " +
+                    "live_rend=${cp.liveMorphRenderers} fd=${cp.openFd}",
+            )
+        }
+    }
     val proc = snapshot.procSelf
     if (proc.statusKb.isNotEmpty()) {
         appendLine("proc_status=" + proc.statusKb.entries.joinToString(" ") { "${it.key}=${it.value}" })
@@ -238,12 +318,17 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
     val allocBytes = runCatching { Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() }.getOrNull()
     val freedBytes = runCatching { Debug.getRuntimeStat("art.gc.bytes-freed")?.toLongOrNull() }.getOrNull()
     val frameSnapshot = FrameDiagnostics.snapshot()
+    val verdicts = FrameDiagnostics.groupSummaries()
+    val checkpoints = BenchmarkTelemetryStore.checkpoints()
+    val cascade = BenchmarkTelemetryStore.cascadeStats(checkpoints)
+    val glass = GlassTelemetry.snapshot()
     val leakAnalysis = DiagnosticAnalyzer.analyzeLeaks(
-        cascadeNativeSlopeMbPerOpen = null,
-        cascadeShpoolMissesAfterFirst = null,
+        cascadeNativeSlopeMbPerOpen = cascade.nativeSlopeMbPerOpen,
+        cascadeShpoolMissesAfterFirst = cascade.shpoolMissesAfterFirst,
         gcReclaimRatio = if (allocBytes != null && allocBytes > 0L && freedBytes != null) freedBytes.toFloat() / allocBytes.toFloat() else null,
         windowBalance = frameSnapshot.windowAttachCount - frameSnapshot.windowDetachCount,
         artAllocMb = allocBytes?.let { it / (1024f * 1024f) },
+        maxCmdMs = verdicts.maxOfOrNull { it.cmdMaxMs },
     )
     val snapshot = DiagnosticSnapshot(
         packageName = context.packageName,
@@ -279,7 +364,10 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
         processCpuMs = Process.getElapsedCpuTime(),
         gcCount = Debug.getRuntimeStat("art.gc.gc-count") ?: "unavailable",
         gcTimeMs = Debug.getRuntimeStat("art.gc.gc-time") ?: "unavailable",
+        blockingGcCount = Debug.getRuntimeStat("art.gc.blocking-gc-count") ?: "unavailable",
+        blockingGcTimeMs = Debug.getRuntimeStat("art.gc.blocking-gc-time") ?: "unavailable",
         nativeHeapSizeMb = Debug.getNativeHeapSize() / (1024 * 1024),
+        nativeHeapFreeMb = Debug.getNativeHeapFreeSize() / (1024 * 1024),
         hardware = Build.HARDWARE ?: "unknown",
         socModel = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "unknown",
         board = Build.BOARD ?: "unknown",
@@ -302,7 +390,13 @@ internal fun collectDiagnosticSnapshot(context: Context): DiagnosticSnapshot {
         shaderPoolMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.poolMisses.get(),
         shaderAuxHits = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxHits.get(),
         shaderAuxMisses = io.github.neoruaa.glasmio.glass.render.SharedRuntimeShaderPool.auxMisses.get(),
+        glassTelemetry = glass,
+        cascadeStats = cascade,
+        checkpoints = checkpoints,
+        isolationResults = BenchmarkTelemetryStore.isolationResults(),
+        userMenuTraces = BenchmarkTelemetryStore.userMenuTraces(),
         procSelf = ProcSelfReader.read(),
+        verdicts = verdicts,
         leakAnalysis = leakAnalysis,
     )
     val baseline = DiagnosticBaselineStore.load(context)

@@ -246,8 +246,11 @@ object SharedRuntimeShaderPool {
     private val auxiliaryCaches = object : ThreadLocal<LinkedHashMap<String, android.graphics.RuntimeShader>>() {
         override fun initialValue(): LinkedHashMap<String, android.graphics.RuntimeShader> =
             object : LinkedHashMap<String, android.graphics.RuntimeShader>(16, 0.75f, true) {
-                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.graphics.RuntimeShader>?): Boolean =
-                    size > 64
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.graphics.RuntimeShader>?): Boolean {
+                    val evict = size > 64
+                    if (evict) GlassTelemetry.auxEvictions.incrementAndGet()
+                    return evict
+                }
             }
     }
 
@@ -265,6 +268,11 @@ object SharedRuntimeShaderPool {
             return it
         }
         auxMisses.incrementAndGet()
-        return android.graphics.RuntimeShader(source).also { cache[source] = it }
+        val start = System.nanoTime()
+        return android.graphics.RuntimeShader(source).also {
+            GlassTelemetry.rawShaderCompiles.incrementAndGet()
+            GlassTelemetry.rawShaderCompileNs.addAndGet((System.nanoTime() - start).coerceAtLeast(0L))
+            cache[source] = it
+        }
     }
 }

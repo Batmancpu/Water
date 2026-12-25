@@ -11,6 +11,13 @@ internal data class ProcSelfMetrics(
     val openFdCount: Int = -1,
 )
 
+internal data class QuickProcMetrics(
+    val libcMallocMb: Float = 0f,
+    val devMaliMb: Float = 0f,
+    val memfdMb: Float = 0f,
+    val openFd: Int = -1,
+)
+
 internal object ProcSelfReader {
     private val statusAllowlist = setOf(
         "VmPeak", "VmSize", "VmHWM", "VmRSS", "VmData", "VmSwap", "Threads", "FDSize",
@@ -18,6 +25,38 @@ internal object ProcSelfReader {
     private val smapsAllowlist = setOf(
         "Rss", "Pss", "Pss_Anon", "Pss_File", "Pss_Shmem", "Private_Clean", "Private_Dirty", "SwapPss",
     )
+
+    fun quickSnapshot(): QuickProcMetrics {
+        var libcMalloc = 0L
+        var devMali = 0L
+        var memfd = 0L
+        runCatching {
+            File("/proc/self/maps").forEachLine { line ->
+                val firstSpace = line.indexOf(' ')
+                if (firstSpace <= 0) return@forEachLine
+                val range = line.substring(0, firstSpace)
+                val dash = range.indexOf('-')
+                if (dash <= 0) return@forEachLine
+                val start = range.substring(0, dash).toULongOrNull(16) ?: return@forEachLine
+                val end = range.substring(dash + 1).toULongOrNull(16) ?: return@forEachLine
+                if (end <= start) return@forEachLine
+                val bytes = (end - start).toLong().coerceAtLeast(0L)
+                when {
+                    line.contains("[anon:libc_malloc]") -> libcMalloc += bytes
+                    line.contains("/dev/mali") -> devMali += bytes
+                    line.contains("/memfd:") -> memfd += bytes
+                }
+            }
+        }
+        val fd = runCatching { File("/proc/self/fd").list()?.size ?: -1 }.getOrDefault(-1)
+        val mb = 1024f * 1024f
+        return QuickProcMetrics(
+            libcMallocMb = libcMalloc / mb,
+            devMaliMb = devMali / mb,
+            memfdMb = memfd / mb,
+            openFd = fd,
+        )
+    }
 
     fun read(): ProcSelfMetrics = ProcSelfMetrics(
         statusKb = runCatching { parseKeyValueKb(File("/proc/self/status").readText(), statusAllowlist) }

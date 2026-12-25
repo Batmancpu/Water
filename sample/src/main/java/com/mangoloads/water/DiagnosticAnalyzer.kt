@@ -119,6 +119,14 @@ internal object DiagnosticAnalyzer {
                 "field=${snapshot.fieldTextureAllocs}(${"%.1f".format(Locale.ROOT, snapshot.fieldTextureBytes / (1024f * 1024f))}MB) " +
                 "fd=${snapshot.procSelf.openFdCount} threads=$threads",
         )
+        val g = snapshot.glassTelemetry
+        appendLine(
+            "glass raw_sh=${g.rawShaderCompiles}(${"%.0f".format(Locale.ROOT, g.rawShaderCompileNs / 1e6)}ms) " +
+                "menu_raw_sh=${g.menuRawShaderCompiles} " +
+                "sdf=${g.sdfBuilds}(${"%.0f".format(Locale.ROOT, g.sdfBuildNs / 1e6)}ms) " +
+                "fx=${g.renderEffectsCreated} morph=${g.morphFramesDrawn}f/${"%.0f".format(Locale.ROOT, g.morphDrawNs / 1e6)}ms " +
+                "live_rend=${g.liveMorphRenderers} field_live=${g.liveFieldBitmaps}",
+        )
         val leak = snapshot.leakAnalysis
         appendLine(
             "leak slope_mb_per_open=${fmt(leak.cascadeNativeSlopeMbPerOpen)} " +

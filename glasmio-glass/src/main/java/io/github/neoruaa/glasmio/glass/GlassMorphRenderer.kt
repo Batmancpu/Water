@@ -379,6 +379,7 @@ class GlassMorphRenderer(
     }
 
     fun release() {
+        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphRenderersReleased.incrementAndGet()
         if (isRuntimeShaderSupported() && shaderDelegate.isInitialized()) shader?.let { bindLiquidMenuField(it, null) }
         if (isRuntimeShaderSupported() && highlightDelegate.isInitialized()) {
             highlight?.let { bindLiquidMenuField(it, null) }
@@ -782,11 +783,14 @@ class GlassMorphRenderer(
             shader.setFloatUniform("refractionOpacity", .6f)
             shader.setFloatUniform("refractionEdgeWidth", scope.density * renderScale)
             shader.setFloatUniform("chromatic", if (customOptics) 1f else 0f)
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.renderEffectsCreated.incrementAndGet()
             RenderEffect.createRuntimeShaderEffect(shader, "content")
         } else null
         val liftProgress = shadowLiftProgress.coerceIn(0f, 1f)
-        val opticalEffect = if (nativeBackgroundEffect != null && refractionEffect != null)
-            RenderEffect.createChainEffect(refractionEffect, nativeBackgroundEffect) else nativeBackgroundEffect ?: refractionEffect
+        val opticalEffect = if (nativeBackgroundEffect != null && refractionEffect != null) {
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.chainEffectsCreated.incrementAndGet()
+            RenderEffect.createChainEffect(refractionEffect, nativeBackgroundEffect)
+        } else nativeBackgroundEffect ?: refractionEffect
         val shadowLift = if (!usesNativeMaterial && navigationMaterial && !isDark) this@GlassMorphRenderer.shadowLift else null
         val sampledEffect = if (isRuntimeShaderSupported() && shadowLift != null && liftProgress > 0f) {
             shadowLift.first.setFloatUniform("suppression", 1f - liftProgress)

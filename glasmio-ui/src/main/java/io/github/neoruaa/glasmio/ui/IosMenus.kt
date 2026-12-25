@@ -946,6 +946,10 @@ fun GlasmioMenu(
             popupAlive = false
             morphSourceBounds[0] = null
             usesMorph = false
+            io.github.neoruaa.glasmio.glass.render.GlassTelemetry.onMenuEvent?.invoke(
+                if (popoverMotion) "popover" else "menu",
+                false,
+            )
             surfaceReady = false
             previewComposed = false
             if (transitionStarted) {

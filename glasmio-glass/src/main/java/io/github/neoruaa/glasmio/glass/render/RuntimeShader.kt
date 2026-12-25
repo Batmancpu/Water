@@ -34,7 +34,10 @@ interface RuntimeShader {
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun RuntimeShader(shaderString: String): RuntimeShader {
+    val start = System.nanoTime()
     val shader = android.graphics.RuntimeShader(shaderString)
+    GlassTelemetry.rawShaderCompiles.incrementAndGet()
+    GlassTelemetry.rawShaderCompileNs.addAndGet((System.nanoTime() - start).coerceAtLeast(0L))
     return AndroidRuntimeShader(shader)
 }
 

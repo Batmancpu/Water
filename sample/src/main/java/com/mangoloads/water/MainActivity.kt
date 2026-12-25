@@ -2661,12 +2661,16 @@ private fun SheetDemoOptions(notifications: Boolean, onNotificationsChange: (Boo
 private val LocalWaterTour = staticCompositionLocalOf<WaterLab?> { null }
 
 internal class WaterLab {
+    init {
+        BenchmarkTelemetryStore.installLiveMenuHook()
+    }
     var touring by mutableStateOf(false)
     var route by mutableStateOf("Home")
     var observed = ""
     var menu by mutableIntStateOf(0)
     var sweep by mutableStateOf(false)
     var running by mutableStateOf(false)
+    var menuIsolationOnly by mutableStateOf(false)
     var realTouch by mutableStateOf(false)
     var darkOverride by mutableStateOf<Boolean?>(null)
     var result by mutableStateOf<String?>(null)
@@ -2683,6 +2687,7 @@ internal class WaterLab {
         menu = 0
         sweep = false
         running = false
+        menuIsolationOnly = false
         realTouch = false
         darkOverride = null
         sheet = 0
@@ -2831,6 +2836,37 @@ private fun WaterExercise(lab: WaterLab) {
             val nativeDeltaMb = (native - prevNative) / (1024f * 1024f)
             val fieldAllocDelta = fieldAllocs - prevFieldAllocs
             val fieldDeltaMb = (fieldBytes - prevFieldBytes) / (1024f * 1024f)
+            val glassSnap = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+            val procSnap = ProcSelfReader.quickSnapshot()
+            val gKbLong = graphicsKb.toLongOrNull() ?: 0L
+            BenchmarkTelemetryStore.recordCheckpoint(
+                CheckpointRecord(
+                    name = name,
+                    elapsedMs = android.os.SystemClock.elapsedRealtime() - started,
+                    nativeBytes = native,
+                    nativeDeltaMb = nativeDeltaMb,
+                    pssKb = memInfo.totalPss.toLong(),
+                    graphicsPssKb = gKbLong,
+                    libcMallocMb = procSnap.libcMallocMb,
+                    devMaliMb = procSnap.devMaliMb,
+                    shpoolHits = shaderHits,
+                    shpoolMisses = shaderMisses,
+                    shauxHits = auxHits,
+                    shauxMisses = auxMisses,
+                    rawShaderCompiles = glassSnap.rawShaderCompiles,
+                    shaderCompileMs = glassSnap.rawShaderCompileNs / 1e6f,
+                    fieldAllocs = fieldAllocs,
+                    fieldMb = fieldBytes / (1024f * 1024f),
+                    sdfBuilds = glassSnap.sdfBuilds,
+                    sdfBuildMs = glassSnap.sdfBuildNs / 1e6f,
+                    renderEffects = glassSnap.renderEffectsCreated,
+                    morphFrames = glassSnap.morphFramesDrawn,
+                    morphDrawMs = glassSnap.morphDrawNs / 1e6f,
+                    liveMorphRenderers = glassSnap.liveMorphRenderers,
+                    artAllocDeltaMb = allocDeltaMb,
+                    openFd = procSnap.openFd,
+                ),
+            )
             log.appendLine(
                 "$name elapsed_ms=${android.os.SystemClock.elapsedRealtime()-started} " +
                     "process_cpu_ms=$cpu (+$cpuDelta) gc_count=$gc (+$gcDelta) gc_ms=$pause (+$gcMsDelta) " +
@@ -2838,9 +2874,14 @@ private fun WaterExercise(lab: WaterLab) {
                     "java_mb=$javaMb " +
                     "native_bytes=$native (${String.format(java.util.Locale.US, "%+.1f", nativeDeltaMb)}MB) " +
                     "pss_kb=${memInfo.totalPss} (d=${memInfo.dalvikPss} n=${memInfo.nativePss} g=$graphicsKb) " +
+                    "malloc=${String.format(java.util.Locale.US, "%.1f", procSnap.libcMallocMb)}MB " +
+                    "mali=${String.format(java.util.Locale.US, "%.1f", procSnap.devMaliMb)}MB " +
+                    "raw_sh=${glassSnap.rawShaderCompiles}(${String.format(java.util.Locale.US, "%.0f", glassSnap.rawShaderCompileNs / 1e6f)}ms) " +
+                    "sdf=${glassSnap.sdfBuilds}(${String.format(java.util.Locale.US, "%.0f", glassSnap.sdfBuildNs / 1e6f)}ms) " +
+                    "fx=${glassSnap.renderEffectsCreated} live_rend=${glassSnap.liveMorphRenderers} " +
                     "field=+$fieldAllocDelta(${String.format(java.util.Locale.US, "+%.1f", fieldDeltaMb)}MB) " +
                     "shpool=$shaderHits/$shaderMisses shaux=$auxHits/$auxMisses " +
-                    "thermal=${power?.currentThermalStatus}"
+                    "fd=${procSnap.openFd} thermal=${power?.currentThermalStatus}"
             )
             prevCpu = cpu; prevGc = gc; prevGcMs = pause; prevAllocBytes = allocBytes
             prevNative = native; prevFieldAllocs = fieldAllocs; prevFieldBytes = fieldBytes
@@ -2852,6 +2893,94 @@ private fun WaterExercise(lab: WaterLab) {
         val runRealTouch = lab.realTouch
         val touchView = view.rootView
         var touchEvents = 0
+        BenchmarkTelemetryStore.resetCheckpoints()
+        if (lab.menuIsolationOnly) {
+            BenchmarkTelemetryStore.resetIsolationResults()
+            val modes = listOf(
+                Triple("A:Full", false, false to false),
+                Triple("B:NoMorph", true, false to false),
+                Triple("C:NoFieldTex", false, true to false),
+                Triple("D:NoGlassFX", false, false to true),
+            )
+            try {
+                lab.touring = true
+                lab.route = "Menus"
+                delay(900)
+                for ((label, noMorph, rest) in modes) {
+                    val (noField, noFx) = rest
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = noMorph
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = noField
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = noFx
+                    System.gc(); System.runFinalization(); delay(250)
+                    FrameDiagnostics.reset(true)
+                    stage("Iso $label")
+                    val g0 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetPeakMorphDrawNs()
+                    val p0 = ProcSelfReader.quickSnapshot()
+                    val mem0 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                    val nat0 = android.os.Debug.getNativeHeapAllocatedSize()
+                    val opens = 3
+                    repeat(opens) {
+                        lab.menu = 2
+                        delay(700)
+                        lab.menu = 0
+                        delay(450)
+                    }
+                    System.gc(); System.runFinalization(); delay(300)
+                    val g1 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                    val p1 = ProcSelfReader.quickSnapshot()
+                    val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                    val nat1 = android.os.Debug.getNativeHeapAllocatedSize()
+                    val fsum = FrameDiagnostics.quickSummary()
+                    val gd = g1 - g0
+                    val gKb0 = mem0.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                    val gKb1 = mem1.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                    val natDeltaMb = (nat1 - nat0) / (1024f * 1024f)
+                    BenchmarkTelemetryStore.recordIsolationResult(
+                        MenuIsolationResult(
+                            mode = label,
+                            opens = opens,
+                            nativeDeltaMb = natDeltaMb,
+                            nativePerOpenMb = natDeltaMb / opens,
+                            libcMallocDeltaMb = p1.libcMallocMb - p0.libcMallocMb,
+                            devMaliDeltaMb = p1.devMaliMb - p0.devMaliMb,
+                            pssDeltaMb = (mem1.totalPss - mem0.totalPss) / 1024f,
+                            graphicsDeltaMb = (gKb1 - gKb0) / 1024f,
+                            fieldAllocs = gd.fieldBitmapsAllocated,
+                            fieldMb = gd.fieldBitmapBytes / (1024f * 1024f),
+                            rawShaders = gd.rawShaderCompiles,
+                            shaderCompileMs = gd.rawShaderCompileNs / 1e6f,
+                            sdfBuilds = gd.sdfBuilds,
+                            sdfMs = gd.sdfBuildNs / 1e6f,
+                            renderEffects = gd.renderEffectsCreated,
+                            morphFrames = gd.morphFramesDrawn,
+                            morphDrawMs = gd.morphDrawNs / 1e6f,
+                            morphPeakMs = g1.morphPeakDrawNs / 1e6f,
+                            liveRenderersEnd = g1.liveMorphRenderers,
+                            lateFrames = fsum.lateFrames,
+                            totalFrames = fsum.totalFrames,
+                            p95Ms = fsum.p95Ms,
+                            worstRawMs = fsum.worstRawMs,
+                            worstAnimMs = fsum.worstAnimMs,
+                            worstLayoutMs = fsum.worstLayoutMs,
+                            worstDrawMs = fsum.worstDrawMs,
+                            worstCommandsMs = fsum.worstCommandsMs,
+                            worstGpuMs = fsum.worstGpuMs,
+                        ),
+                    )
+                }
+            } finally {
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = false
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = false
+                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = false
+                lab.menu = 0
+            }
+            val report = withContext(Dispatchers.Default) { collectDiagnosticReport(context) }
+            lab.result = report
+            lab.stop()
+            FrameDiagnostics.reset()
+            return@LaunchedEffect
+        }
         FrameDiagnostics.reset(true)
         stage("Idle")
         checkpoint("start")

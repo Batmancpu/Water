@@ -62,7 +62,8 @@ class DiagnosticReportTest {
     @Test
     fun formatDiagnosticReportV4ContainsDigestAndNoPii() {
         val report = formatDiagnosticReport(baseSnapshot())
-        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v4"))
+        assertTrue(report.contains("WATER LOCAL DIAGNOSTIC REPORT v5"))
+        assertTrue(report.contains("GLASS ENGINE COUNTERS"))
         assertTrue(report.contains("=== AI DIGEST"))
         assertTrue(report.contains("VERDICT="))
         assertTrue(report.contains("PER-ELEMENT BUDGET TABLE"))
