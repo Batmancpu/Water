@@ -105,6 +105,10 @@ internal fun formatDiagnosticReport(snapshot: DiagnosticSnapshot): String = buil
         "raw_shader_compiles=${g.rawShaderCompiles} raw_shader_compile_ms=${"%.2f".format(Locale.ROOT, g.rawShaderCompileNs / 1e6)} " +
             "menu_raw_compiles=${g.menuRawShaderCompiles} aux_evictions=${g.auxEvictions}",
     )
+    appendLine("TOP SHADER COMPILE CALLERS (file:line -> count, total ms, max ms)")
+    append(io.github.neoruaa.glasmio.glass.render.GlassTelemetry.formatTopShaderCallers())
+    appendLine("TOP 10 WORST INDIVIDUAL FRAME SPIKES")
+    append(FrameDiagnostics.worstSpikes())
     appendLine(
         "shpool=${g.shaderPoolHits}/${g.shaderPoolMisses} shaux=${g.shaderAuxHits}/${g.shaderAuxMisses} " +
             "render_fx=${g.renderEffectsCreated} blur_fx=${g.blurEffectsCreated} chain_fx=${g.chainEffectsCreated}",

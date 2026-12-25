@@ -3103,7 +3103,10 @@ private fun WaterExercise(lab: WaterLab) {
                                             closed = tapObserved("ColorPicker:Close", timeoutMs = 2_400L, waitAfterMs = 600L)
                                         }
                                         if (!closed) {
-                                            log.appendLine("warn colorpicker_close_not_found")
+                                            log.appendLine("warn colorpicker_close_not_found_using_back")
+                                            val act = context as? androidx.activity.ComponentActivity
+                                            act?.onBackPressedDispatcher?.onBackPressed()
+                                            delay(600L)
                                         }
                                         continue
                                     }
@@ -3302,6 +3305,95 @@ private fun WaterExercise(lab: WaterLab) {
                 lab.darkOverride = null
                 checkpoint("theme_flip")
 
+                // 5. Automatic 4-way Menu Glass A/B Isolation (one-tap, no manual testing required!)
+                BenchmarkTelemetryStore.resetIsolationResults()
+                val isoModes = listOf(
+                    Triple("A:Full", false, false to false),
+                    Triple("B:NoMorph", true, false to false),
+                    Triple("C:NoFieldTex", false, true to false),
+                    Triple("D:NoGlassFX", false, false to true),
+                )
+                try {
+                    lab.touring = true
+                    lab.route = "Menus"
+                    delay(700)
+                    for ((isoLabel, noMorph, rest) in isoModes) {
+                        val (noField, noFx) = rest
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = noMorph
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = noField
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = noFx
+                        System.gc(); System.runFinalization(); delay(200)
+                        val stageName = "Iso $isoLabel"
+                        stage(stageName)
+                        val g0 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.resetPeakMorphDrawNs()
+                        val p0 = ProcSelfReader.quickSnapshot()
+                        val mem0 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat0 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val opens = 3
+                        repeat(opens) {
+                            lab.menu = 2
+                            delay(650)
+                            lab.menu = 0
+                            delay(420)
+                        }
+                        System.gc(); System.runFinalization(); delay(250)
+                        val g1 = io.github.neoruaa.glasmio.glass.render.GlassTelemetry.snapshot()
+                        val p1 = ProcSelfReader.quickSnapshot()
+                        val mem1 = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                        val nat1 = android.os.Debug.getNativeHeapAllocatedSize()
+                        val matching = FrameDiagnostics.groupSummaries().filter { it.name.startsWith("$stageName/") }
+                        val totalFrames = matching.sumOf { it.sampleCount }
+                        val lateFrames = matching.sumOf { it.lateCount }
+                        val p95Ms = matching.maxOfOrNull { it.p95Ms } ?: 0f
+                        val worstRawMs = matching.maxOfOrNull { it.maxRawMs } ?: 0f
+                        val worstCmdMs = matching.maxOfOrNull { it.cmdMaxMs } ?: 0f
+                        val worstGpuMs = matching.maxOfOrNull { it.gpuMaxMs } ?: 0f
+                        val gd = g1 - g0
+                        val gKb0 = mem0.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val gKb1 = mem1.getMemoryStat("summary.graphics")?.toLongOrNull() ?: 0L
+                        val natDeltaMb = (nat1 - nat0) / (1024f * 1024f)
+                        BenchmarkTelemetryStore.recordIsolationResult(
+                            MenuIsolationResult(
+                                mode = isoLabel,
+                                opens = opens,
+                                nativeDeltaMb = natDeltaMb,
+                                nativePerOpenMb = natDeltaMb / opens,
+                                libcMallocDeltaMb = p1.libcMallocMb - p0.libcMallocMb,
+                                devMaliDeltaMb = p1.devMaliMb - p0.devMaliMb,
+                                pssDeltaMb = (mem1.totalPss - mem0.totalPss) / 1024f,
+                                graphicsDeltaMb = (gKb1 - gKb0) / 1024f,
+                                fieldAllocs = gd.fieldBitmapsAllocated,
+                                fieldMb = gd.fieldBitmapBytes / (1024f * 1024f),
+                                rawShaders = gd.rawShaderCompiles,
+                                shaderCompileMs = gd.rawShaderCompileNs / 1e6f,
+                                sdfBuilds = gd.sdfBuilds,
+                                sdfMs = gd.sdfBuildNs / 1e6f,
+                                renderEffects = gd.renderEffectsCreated,
+                                morphFrames = gd.morphFramesDrawn,
+                                morphDrawMs = gd.morphDrawNs / 1e6f,
+                                morphPeakMs = g1.morphPeakDrawNs / 1e6f,
+                                liveRenderersEnd = g1.liveMorphRenderers,
+                                lateFrames = lateFrames,
+                                totalFrames = totalFrames,
+                                p95Ms = p95Ms,
+                                worstRawMs = worstRawMs,
+                                worstAnimMs = 0f,
+                                worstLayoutMs = 0f,
+                                worstDrawMs = 0f,
+                                worstCommandsMs = worstCmdMs,
+                                worstGpuMs = worstGpuMs,
+                            ),
+                        )
+                    }
+                } finally {
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuMorph = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuFieldTexture = false
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects = false
+                    lab.menu = 0
+                }
+                checkpoint("menu_ab_isolation")
+
                 checkpoint("finish")
                 val acceleration = view.isHardwareAccelerated
                 val shader = isRuntimeShaderSupported()
@@ -3311,11 +3403,13 @@ private fun WaterExercise(lab: WaterLab) {
                 val totalCpuMs = android.os.Process.getElapsedCpuTime() - startCpu
                 val avgCpuPct = totalCpuMs * 100f / totalElapsedMs
                 val peakNativeMb = peakNative / (1024f * 1024f)
-                lab.result = report + "\n" + coverage +
-                    "\nWATER UNIFIED FULL BENCHMARK · in-process MotionEvent dispatch (no Accessibility required)\n" +
+                val fullReport = report + "\n" + coverage +
+                    "\nWATER UNIFIED FULL DIAGNOSTIC (ONE-TAP) · in-process MotionEvent dispatch + 4-way Menu Glass A/B\n" +
                     "touch_events_dispatched=$touchEvents targets_touched=${visitedTargets.size} hardware_accelerated=$acceleration runtime_shader_supported=$shader " +
                     "total_elapsed_ms=$totalElapsedMs avg_cpu_percent=${String.format(java.util.Locale.US, "%.1f", avgCpuPct)} peak_native_mb=${String.format(java.util.Locale.US, "%.1f", peakNativeMb)} counters=cumulative\n" +
                     log.toString()
+                val savedPath = withContext(Dispatchers.IO) { saveReportToDownloads(context, fullReport) }
+                lab.result = if (savedPath != null) "AUTO_SAVED=$savedPath\n\n$fullReport" else fullReport
             } finally {
                 com.mangoloads.water.benchmark.BenchmarkTargetRegistry.enabled = false
                 com.mangoloads.water.benchmark.BenchmarkTargetRegistry.clear()

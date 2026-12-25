@@ -36,8 +36,10 @@ interface RuntimeShader {
 fun RuntimeShader(shaderString: String): RuntimeShader {
     val start = System.nanoTime()
     val shader = android.graphics.RuntimeShader(shaderString)
+    val elapsed = (System.nanoTime() - start).coerceAtLeast(0L)
     GlassTelemetry.rawShaderCompiles.incrementAndGet()
-    GlassTelemetry.rawShaderCompileNs.addAndGet((System.nanoTime() - start).coerceAtLeast(0L))
+    GlassTelemetry.rawShaderCompileNs.addAndGet(elapsed)
+    GlassTelemetry.recordShaderCompile(GlassTelemetry.callerLabel(), elapsed)
     return AndroidRuntimeShader(shader)
 }
 

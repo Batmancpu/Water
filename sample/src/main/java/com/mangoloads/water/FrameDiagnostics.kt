@@ -576,4 +576,25 @@ internal object FrameDiagnostics {
         out.sortByDescending { it.sumOverrunMs }
         out
     }
+
+    fun worstSpikes(limitCount: Int = 10): String = synchronized(lock) {
+        if (count == 0) return@synchronized "no frames recorded yet\n"
+        val indices = (0 until count).sortedByDescending { overrunNanos[(first + it) % limit] }.take(limitCount)
+        buildString {
+            for (idx in indices) {
+                val k = (first + idx) % limit
+                val ovMs = overrunNanos[k] / 1e6
+                if (ovMs <= 0.0) continue
+                val name = stageNames.getOrElse(stageIdPerSample[k]) { "Other" } +
+                    if (isDialogPerSample[k]) "/sheet" else "/activity"
+                fun m(v: Long) = if (v < 0L) "na" else "%.1f".format(Locale.ROOT, v / 1e6)
+                appendLine(
+                    "$name ov=${"%.1f".format(Locale.ROOT, ovMs)}ms raw=${m(rawNanos[k])} dl=${m(deadlineNanos[k])} " +
+                        "vs=${m(vsyncDelayNanos[k])} q=${m(queueNanos[k])} anim=${m(animNanos[k])} sync=${m(syncNanos[k])} " +
+                        "cmd=${m(commandsNanos[k])} swap=${m(swapNanos[k])} gpu=${m(gpuNanos[k])} " +
+                        "lay=${m(layoutNanos[k])} drw=${m(drawNanos[k])}",
+                )
+            }
+        }.ifEmpty { "no late frame spikes recorded\n" }
+    }
 }

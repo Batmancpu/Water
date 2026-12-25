@@ -270,8 +270,10 @@ object SharedRuntimeShaderPool {
         auxMisses.incrementAndGet()
         val start = System.nanoTime()
         return android.graphics.RuntimeShader(source).also {
+            val elapsed = (System.nanoTime() - start).coerceAtLeast(0L)
             GlassTelemetry.rawShaderCompiles.incrementAndGet()
-            GlassTelemetry.rawShaderCompileNs.addAndGet((System.nanoTime() - start).coerceAtLeast(0L))
+            GlassTelemetry.rawShaderCompileNs.addAndGet(elapsed)
+            GlassTelemetry.recordShaderCompile("aux:" + GlassTelemetry.callerLabel(), elapsed)
             cache[source] = it
         }
     }

@@ -117,6 +117,54 @@ object GlassTelemetry {
         morphPeakDrawNs.set(0L)
     }
 
+    private class CallerStat {
+        val count = AtomicLong(0L)
+        val totalNs = AtomicLong(0L)
+        val maxNs = AtomicLong(0L)
+    }
+
+    private val shaderCallers = java.util.concurrent.ConcurrentHashMap<String, CallerStat>()
+
+    fun recordShaderCompile(caller: String, elapsedNs: Long) {
+        val stat = shaderCallers.getOrPut(caller) { CallerStat() }
+        stat.count.incrementAndGet()
+        stat.totalNs.addAndGet(elapsedNs)
+        while (true) {
+            val prev = stat.maxNs.get()
+            if (elapsedNs <= prev || stat.maxNs.compareAndSet(prev, elapsedNs)) break
+        }
+    }
+
+    fun formatTopShaderCallers(limit: Int = 12): String = buildString {
+        if (shaderCallers.isEmpty()) {
+            appendLine("no raw shader compiles recorded yet")
+            return@buildString
+        }
+        shaderCallers.entries
+            .sortedByDescending { it.value.totalNs.get() }
+            .take(limit)
+            .forEach { (caller, stat) ->
+                val c = stat.count.get()
+                val totalMs = stat.totalNs.get() / 1e6
+                val maxMs = stat.maxNs.get() / 1e6
+                appendLine("$caller count=${c} total=${"%.1f".format(java.util.Locale.ROOT, totalMs)}ms max=${"%.1f".format(java.util.Locale.ROOT, maxMs)}ms")
+            }
+    }
+
+    fun callerLabel(): String {
+        val frames = Throwable().stackTrace
+        for (f in frames) {
+            val cls = f.className
+            if (cls.startsWith("io.github.neoruaa.glasmio.") && !cls.contains("GlassTelemetry") &&
+                !cls.endsWith("RuntimeShaderKt") && !cls.endsWith("SharedRuntimeShaderPool")
+            ) {
+                val file = f.fileName ?: cls.substringAfterLast('.')
+                return "$file:${f.lineNumber}"
+            }
+        }
+        return "unknown"
+    }
+
     fun snapshot(): GlassTelemetrySnapshot = GlassTelemetrySnapshot(
         rawShaderCompiles = rawShaderCompiles.get(),
         rawShaderCompileNs = rawShaderCompileNs.get(),

@@ -516,10 +516,12 @@ fun LiquidMenuMorphSurface(
                 // Clip in physical surface space. Scaling a clipped full-size menu would
                 // squeeze its corners and make the initial capsule rectangular.
                 clipPath(path) {
-                    if (!isRuntimeShaderSupported() || portal == null ||
+                    if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects ||
+                        !isRuntimeShaderSupported() || portal == null ||
                         (lensHeight <= 0.01f && portalBlur <= 0.01f)) {
                         this@drawWithContent.drawContent()
                     } else {
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphPortalDraws.incrementAndGet()
                         // AnimationKit filters the shared portal container: Gaussian first,
                         // then the same SDF displacement map used by the glass surface.
                         // The portal has one native displacement sample (75 pt max),
@@ -562,15 +564,26 @@ fun LiquidMenuMorphSurface(
                         portal.setFloatUniform("height", lensHeight)
                         portal.setFloatUniform("amount", lensAmount)
                         bindLiquidMenuField(portal, fieldTexture)
+                        io.github.neoruaa.glasmio.glass.render.GlassTelemetry.renderEffectsCreated.incrementAndGet()
                         val warp = RenderEffect.createRuntimeShaderEffect(portal, "content")
                         foreground.renderEffect = (if (portalBlur > 0.01f) {
                             val portalBlurEffect = createAnimatedBlurRenderEffect(portalBlur, Shader.TileMode.DECAL)
-                            if (portalBlurEffect != null) RenderEffect.createChainEffect(warp, portalBlurEffect) else warp
+                            if (portalBlurEffect != null) {
+                                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.blurEffectsCreated.incrementAndGet()
+                                io.github.neoruaa.glasmio.glass.render.GlassTelemetry.chainEffectsCreated.incrementAndGet()
+                                RenderEffect.createChainEffect(warp, portalBlurEffect)
+                            } else warp
                         } else warp).asComposeRenderEffect()
                         withTransform({ translate(capture.left, capture.top) }) { drawLayer(foreground) }
                     }
                 }
                 if (!sourceHasGlassBackground) drawSourceForeground(frame)
+                } finally {
+                    val elapsed = (System.nanoTime() - morphDrawStart).coerceAtLeast(0L)
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphFramesDrawn.incrementAndGet()
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.morphDrawNs.addAndGet(elapsed)
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.recordPeakMorphDrawNs(elapsed)
+                }
             }
             // Draw the press light with the moving surface. Plain source pixels
             // return outside its contour without acquiring a glass background.
@@ -591,9 +604,10 @@ fun LiquidMenuMorphSurface(
                 translationX = bounds.left + bounds.width * 0.5f * (1f - frame.contentZoom)
                 translationY = bounds.top + bounds.height * 0.5f * (1f - frame.contentZoom)
                 alpha = frame.contentProgress
-                val blur = frame.contentBlur
+                val blur = if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableMenuGlassEffects) 0f else frame.contentBlur
                 clip = blur > 0.01f
                 renderEffect = if (blur > 0.01f) {
+                    io.github.neoruaa.glasmio.glass.render.GlassTelemetry.blurEffectsCreated.incrementAndGet()
                     createAnimatedBlurComposeRenderEffect(blur, Shader.TileMode.CLAMP, size)
                 } else null
             }.padding(10.dp).then(contentModifier),

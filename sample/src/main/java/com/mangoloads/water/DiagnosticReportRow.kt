@@ -41,19 +41,8 @@ internal fun GlasmioDiagnosticReportRow() {
     val lab = LocalWaterLab.current
     if (lab != null) {
         GlasmioListRow(
-            "Run Menu Glass A/B Isolation",
-            subtitle = "~15s · compares Full vs NoMorph vs NoFieldTex vs NoGlassFX on cascading menu",
-            showTopSeparator = true,
-            showDisclosure = true,
-            onClick = {
-                lab.menuIsolationOnly = true
-                lab.realTouch = false
-                lab.running = true
-            },
-        )
-        GlasmioListRow(
-            "Run full benchmark",
-            subtitle = "In-app touch & state stress · Light + Dark · Slow + Rapid · every control · local report",
+            "Start Full Diagnostic (One-Tap)",
+            subtitle = "Runs EVERYTHING automatically: full touch stress + 4-way Menu Glass A/B + shader/proc profiler + auto-saves .txt report",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = {
@@ -63,7 +52,18 @@ internal fun GlasmioDiagnosticReportRow() {
             },
         )
     }
-    var profilerStatus by remember { mutableStateOf("Saves locally to app-private storage; never uploads") }
+    var profilerStatus by remember { mutableStateOf("Optional · saves locally to app-private storage; never uploads") }
+    GlasmioListRow(
+        "Create diagnostic report",
+        subtitle = "Instant local v5 snapshot with glass counters, shader callers, and recent menu opens",
+        showTopSeparator = true,
+        showDisclosure = true,
+        onClick = {
+            val collected = collectDiagnosticSnapshot(context)
+            snapshot = collected
+            report = formatDiagnosticReport(collected)
+        },
+    )
     if (Build.VERSION.SDK_INT >= 35) {
         GlasmioListRow(
             "Capture native heap profile (API 35+)",
@@ -74,23 +74,12 @@ internal fun GlasmioDiagnosticReportRow() {
         )
         GlasmioListRow(
             "Capture system trace (API 35+)",
-            subtitle = "Local Perfetto trace for menu FPS drops; no network",
+            subtitle = "Optional local Perfetto trace; no network",
             showTopSeparator = true,
             showDisclosure = true,
             onClick = { LocalProfiler.requestSystemTrace(context) { profilerStatus = it } },
         )
     }
-    GlasmioListRow(
-        "Create diagnostic report",
-        subtitle = "Local v5 report with glass counters, menu A/B table, and recent menu opens",
-        showTopSeparator = true,
-        showDisclosure = true,
-        onClick = {
-            val collected = collectDiagnosticSnapshot(context)
-            snapshot = collected
-            report = formatDiagnosticReport(collected)
-        },
-    )
     report?.let { contents ->
         WaterReportDialog(contents, snapshot = snapshot) {
             report = null
@@ -99,7 +88,7 @@ internal fun GlasmioDiagnosticReportRow() {
     }
 }
 
-private fun saveReportToDownloads(context: android.content.Context, contents: String): String? {
+internal fun saveReportToDownloads(context: android.content.Context, contents: String): String? {
     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     val fileName = "water-diagnostic-$stamp.txt"
     return runCatching {
