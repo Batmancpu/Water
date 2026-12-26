@@ -1405,7 +1405,7 @@ private fun ControlsDemo(layout: SamplePageLayout) {
         GlasmioSliderTrackConfiguration(
             allowsTickValuesOnly = false,
             neutralValue = 0.5f,
-            ticks = listOf(0.25f, 0.5f, 0.75f).map { GlasmioSliderTrackConfiguration.Tick(position = it) },
+            ticks = emptyList(),
         )
     }
     var step by rememberSaveable { mutableIntStateOf(3) }
@@ -2281,8 +2281,21 @@ private fun DemoSettings(
 @Composable
 private fun SearchLanding(layout: SamplePageLayout, onOpen: (String) -> Unit) {
     val groups = remember { catalog.filter { it.route != "Search" }.groupBy { it.title.take(1) }.toSortedMap() }
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val topTabs = glasmioNavigationLayout() == GlasmioNavigationLayout.TopTabs
+    val bottomPadding = if (imeBottom > 0.dp) {
+        val toolbarSpacing = if (topTabs) 0.dp else LocalGlassDimensions.current.iconButtonSize + 16.dp
+        maxOf(layout.padding.calculateBottomPadding(), imeBottom + toolbarSpacing)
+    } else layout.padding.calculateBottomPadding()
+    val direction = LocalLayoutDirection.current
+    val browseLayout = layout.copy(padding = PaddingValues(
+        start = layout.padding.calculateStartPadding(direction),
+        top = layout.padding.calculateTopPadding(),
+        end = layout.padding.calculateEndPadding(direction),
+        bottom = bottomPadding,
+    ))
     Box(Modifier.fillMaxSize()) {
-        DemoList(layout) {
+        DemoList(browseLayout) {
             groups.forEach { (letter, entries) ->
                 item(key = letter) {
                     Column {
@@ -2302,7 +2315,7 @@ private fun SearchLanding(layout: SamplePageLayout, onOpen: (String) -> Unit) {
             { layout.listState.requestScrollToItem(it + 1) },
             Modifier.align(Alignment.CenterEnd).padding(
                 top = layout.padding.calculateTopPadding(),
-                bottom = layout.padding.calculateBottomPadding(),
+                bottom = bottomPadding,
             ),
         )
     }
@@ -2524,7 +2537,10 @@ private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
         actionSheet = lab.sheet == 2
     }
     val sheetListState = rememberLazyListState()
-    val sheetEdgeProgress = rememberGlasmioHeaderScrollEdge(sheetListState)
+    val fixed = mode == SheetDemoMode.Fixed
+    val fixedListState = rememberLazyListState()
+    val activeListState = if (fixed) fixedListState else sheetListState
+    val sheetEdgeProgress = rememberGlasmioHeaderScrollEdge(activeListState)
     DemoList(layout) {
         item {
             GlasmioGroupedList {
@@ -2539,13 +2555,13 @@ private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
         }
     }
     GlasmioBottomSheet(
-        visible = sheet && mode != SheetDemoMode.Fixed,
+        visible = sheet,
         skipPartiallyExpanded = mode == SheetDemoMode.Large,
         sheetState = rememberGlasmioSheetState(
             skipPartiallyExpanded = mode == SheetDemoMode.Large,
             mediumHeight = 360.dp.takeUnless { mode == SheetDemoMode.Large },
-            dragEnabled = true,
-            showsGrabber = mode != SheetDemoMode.Large,
+            dragEnabled = !fixed,
+            showsGrabber = mode == SheetDemoMode.Resizable,
         ),
         onDismissRequest = { sheet = false },
         title = mode.title,
@@ -2563,7 +2579,7 @@ private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             GlasmioSheetCardList(
                 Modifier.fillMaxSize(),
-                state = sheetListState,
+                state = activeListState,
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     top = sheetPadding.calculateTopPadding() + 8.dp,
@@ -2574,16 +2590,17 @@ private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
                 item {
                     GlasmioGroupedList {
                         GlasmioTextField(
-                            value = sheetText,
-                            onValueChange = { sheetText = it },
+                            value = if (fixed) inputSheetText else sheetText,
+                            onValueChange = { if (fixed) inputSheetText = it else sheetText = it },
                             placeholder = "Enter text",
                         )
                     }
                 }
                 item {
-                    SheetDemoOptions(checked, { checked = it })
+                    if (fixed) SheetDemoOptions(inputSheetNotifications, { inputSheetNotifications = it })
+                    else SheetDemoOptions(checked, { checked = it })
                 }
-                item {
+                if (!fixed) item {
                     GlasmioGroupedList {
                         repeat(20) { index ->
                             GlasmioListRow("Item ${index + 1}", subtitle = if (index % 5 == 0) "Subtitle" else null,
@@ -2603,37 +2620,6 @@ private fun SheetsDemo(layout: SamplePageLayout, lab: WaterLab? = null) {
             ) {
                 Text("Done")
             }
-        }
-    }
-    GlasmioBottomSheet(
-        visible = sheet && mode == SheetDemoMode.Fixed,
-        onDismissRequest = { sheet = false },
-        fitContent = true,
-        sheetState = rememberGlasmioSheetState(dragEnabled = false, expandFittedForKeyboard = true),
-        edgeAttachedInCompactHeight = true,
-        title = SheetDemoMode.Fixed.title,
-        topBar = {
-            GlasmioSheetTopToolbar(SheetDemoMode.Fixed.title, actions = {
-                GlasmioSheetToolbarButton(onClick = { sheet = false }) { SfIcon("xmark", "Close") }
-            })
-        },
-    ) {
-        val chrome = LocalGlasmioSheetContentPadding.current
-        Column(
-            Modifier.fillMaxWidth().padding(chrome).verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing),
-        ) {
-            GlasmioGroupedList {
-                GlasmioTextField(inputSheetText, { inputSheetText = it }, placeholder = "Enter text")
-            }
-            SheetDemoOptions(inputSheetNotifications, { inputSheetNotifications = it })
-            GlasmioButton(
-                onClick = { sheet = false },
-                modifier = Modifier.fillMaxWidth(),
-                emphasis = GlassEmphasis.Prominent,
-                size = GlasmioButtonSize.Large,
-            ) { Text("Done") }
         }
     }
     GlasmioBottomSheet(visible = actionSheet, fitContent = true, onDismissRequest = { actionSheet = false }) {

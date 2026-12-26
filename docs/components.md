@@ -218,13 +218,19 @@ The lifted lens samples the card's painted background, the track and the
 slider's endpoint symbols. Each symbol follows its own track edge during
 elastic drag so the gap stays fixed. Use
 `onDragStateChange` to coordinate a host that owns a separate scroll gesture.
+The sample uses decorative endpoint symbols. Start a drag inside the capsule.
+Touches outside the capsule leave the lens at rest and the value in place. A cancelled drag restores the starting preview and skips
+`onValueChangeFinished`. Persist settings in that callback, keeping
+`onValueChange` available for live preview.
 
 Use `numberOfTicks` for even spacing or pass explicit `Tick` positions.
 `allowsTickValuesOnly` with a nonempty tick list confines adjustments to enabled ticks and both selectable endpoints. If the interval excludes every tick, the two endpoints remain selectable. Tick positions,
 `neutralValue`, and `enabledRange` are fractions along the track. Value callbacks use
 the slider's `valueRange`. During a stepped drag, the fill follows the elastic
-presentation value between stops. The outer intervals use the same track
-coordinate mapping as the middle intervals. Accessibility advances through irregular stops in order
+presentation value between stops. With magnetic ticks, the fill can continue
+from the endpoint tick centers to the track edges while the value stays at its
+limit. With an unticked track, empty and full fill coincide with the minimum and
+maximum values. Accessibility advances through irregular stops in order
 and announces the tick title or its formatted value. Set `allowsTickValuesOnly = false`
 for continuous values with elastic drag inside a window of five percentage
 points on either side of the nearest tick, including interior ticks. Arrow keys move by
@@ -329,9 +335,11 @@ preview. The thumb uses the native value spring. Incoming reports remain unchang
 
 The grouped `GlasmioSegmentedControl` overload expands its confirmed `adaptiveItem` to three
 ordinary cell widths within the same capsule. Main-item and adaptive-value callbacks remain
-separate. A drag must start in the expanded adaptive group; entering a 20 dp outer edge zone
-requests the neighboring main mode once and ends strength updates for that gesture. Collapsed
-ordinary cells are tap targets. `hiddenItems`
+separate. A drag starting in the expanded group can move the lens beyond an end detent
+toward a visible neighbor. The value stays within 0–1. When the lens center travels half a
+cell beyond the detent, the control requests the adjacent visible mode once and ends
+strength updates for that gesture. Standalone sliders and sides without a neighbor stop at
+the detent. Collapsed ordinary cells are tap targets. `hiddenItems`
 controls capabilities independently of expansion. Its `showLabels` captions follow the animated
 cell widths; a nonblank `captionOverride` replaces the caption row at the same 5 dp gap.
 

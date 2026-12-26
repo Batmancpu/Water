@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,11 +29,10 @@ data class LiquidMenuContour(
     val outgoingRadii: Offset,
     val smoothing: Float,
     private val workspace: LiquidMenuContourWorkspace? = null,
-    internal val unionSmoothness: Float = smoothing,
 ) : Shape {
     private val incomingField = RoundedMenuField(incoming, incomingRadii)
     private val outgoingField = outgoing?.let { RoundedMenuField(it, outgoingRadii) }
-    private val blendRadius = unionSmoothness.coerceAtLeast(0f)
+    private val blendRadius = smoothing.coerceAtLeast(0f)
     private val localWorkspace by lazy(LazyThreadSafetyMode.NONE) { LiquidMenuContourWorkspace() }
 
     fun path(size: Size): Path = (workspace ?: localWorkspace).path(this, size)
@@ -121,8 +119,6 @@ class LiquidMenuContourWorkspace {
     private var curveGeometry: LiquidMenuContour? = null
     private var curveSize: Size? = null
     private var reusablePath: Path? = null
-    private val incomingWorkspace by lazy(LazyThreadSafetyMode.NONE) { LiquidMenuContourWorkspace() }
-    private val outgoingWorkspace by lazy(LazyThreadSafetyMode.NONE) { LiquidMenuContourWorkspace() }
     private val points = FloatArray(SampleCount * 2)
     private val tangents = FloatArray(SampleCount * 2)
     private val controls = FloatArray(SampleCount * 4)
@@ -198,17 +194,6 @@ class LiquidMenuContourWorkspace {
             contour.sampledField() == null
         ) {
             path.addOval(bounds, Path.Direction.Clockwise)
-            fieldEvaluations = 0
-        } else if (contour.outgoing != null && contour.unionSmoothness == 0f && contour.sampledField() == null) {
-            // Compose the two exact component paths at zero Gaussian. A radial
-            // root from one center cannot represent detached or pinched skin.
-            val incoming = incomingWorkspace.path(
-                LiquidMenuContour(bounds, contour.incomingRadii, null, Offset.Zero, 0f), size,
-            )
-            val outgoing = outgoingWorkspace.path(
-                LiquidMenuContour(contour.outgoing, contour.outgoingRadii, null, Offset.Zero, 0f), size,
-            )
-            path.op(incoming, outgoing, PathOperation.Union)
             fieldEvaluations = 0
         } else {
             vertices(contour, size)
@@ -445,7 +430,7 @@ class LiquidMenuGaussianField {
         }
         geometry(contour.incoming, contour.incomingRadii, 0)
         geometry(contour.outgoing, contour.outgoingRadii, 6)
-        nativeGeometry[12] = contour.unionSmoothness
+        nativeGeometry[12] = contour.smoothing
         nativeGeometry[13] = if (contour.outgoing != null) 1f else 0f
         if (LiquidMenuNativeField.build(nativeGeometry, origin.x, origin.y, step,
                 width, height, weights, radius, rgba)

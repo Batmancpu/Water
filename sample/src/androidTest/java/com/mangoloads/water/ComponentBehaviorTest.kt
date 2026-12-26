@@ -175,7 +175,7 @@ class ComponentBehaviorTest {
         for (left in listOf(true, false)) {
             assertEquals(Color.White, edge(left))
             slider.performTouchInput {
-                down(center)
+                down(if (left) center else Offset(18.5.dp.toPx() + (width - 37.dp.toPx()) * .25f, centerY))
                 moveTo(Offset(if (left) 1f else width - 1f, centerY))
             }
             assertEquals(Color.Red, edge(left))
@@ -1134,6 +1134,12 @@ class ComponentBehaviorTest {
         rule.onNodeWithTag("slider").performTouchInput {
             click(Offset(width * 0.1f, height / 2f))
         }
+        rule.runOnIdle { assertEquals(.75f, value, .001f); assertEquals(1, finished) }
+        rule.onNodeWithTag("slider").performTouchInput {
+            down(Offset(18.5.dp.toPx() + (width - 37.dp.toPx()) * .25f, centerY))
+            moveTo(Offset(width * .1f, centerY))
+            up()
+        }
         rule.runOnIdle { assertTrue(value > 0.8f); assertTrue(finished >= 2) }
         rule.onNodeWithTag("disabled-slider").assertIsNotEnabled()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(0.9f) }
@@ -1187,7 +1193,29 @@ class ComponentBehaviorTest {
                 assertTrue(sampledCenter > bounds.right - thumbWidth / 2f + 1f)
             }
             slider.performTouchInput { up() }
-            rule.runOnIdle { assertEquals(bounds.right - thumbWidth / 2f, sampledCenter, 1f) }
+            rule.runOnIdle {
+                sampledWidth = 0
+                sampledCenter = Float.NaN
+            }
+
+            // Resting and missed presses must not sample the backdrop.
+            slider.performTouchInput { down(center) }
+            rule.runOnIdle { assertEquals(0, sampledWidth) }
+            slider.performTouchInput { up() }
+
+            val restingCenter = bounds.width - thumbWidth / 2f
+            slider.performTouchInput { down(Offset(restingCenter, centerY)) }
+            rule.runOnIdle {
+                assertTrue(sampledWidth > thumbWidth)
+                assertEquals(bounds.left + restingCenter, sampledCenter, 1f)
+            }
+            slider.performTouchInput {
+                moveTo(Offset(restingCenter - width / 4f, centerY))
+                up()
+            }
+            rule.runOnIdle {
+                assertTrue("A second drag must move the slider away from the endpoint", value in 0.1f..0.9f)
+            }
         }
     }
 
@@ -2572,7 +2600,9 @@ class ComponentBehaviorTest {
         var open by mutableStateOf(false)
         var selected = 0
         val items = listOf(
-            GlasmioCascadingMenuItem("Sort By", children = listOf(GlasmioCascadingMenuItem("Name"))),
+            GlasmioCascadingMenuItem("Sort By", children = listOf(
+                GlasmioCascadingMenuItem("Name", children = listOf(GlasmioCascadingMenuItem("Ascending"))),
+            )),
             GlasmioCascadingMenuItem("Favorite", onClick = { selected++ }),
         )
         content {
@@ -2620,6 +2650,15 @@ class ComponentBehaviorTest {
             button.performTouchInput { up() }
         }
         rule.waitUntil(5_000) { !open }
+        rule.runOnIdle { assertEquals(1, selected) }
+
+        button.performClick()
+        heading.performClick()
+        child.performClick()
+        rule.onNodeWithText("Ascending").assertIsDisplayed()
+        rule.onNode(androidx.compose.ui.test.isPopup()).performTouchInput { click(Offset(2f, 2f)) }
+        rule.waitUntil(5_000) { !open }
+        heading.assertDoesNotExist()
         rule.runOnIdle { assertEquals(1, selected) }
     }
 
@@ -3339,6 +3378,32 @@ class ComponentBehaviorTest {
         assertEquals(Color.Green, pixels[pixels.width / 2, pixels.height / 2])
     }
 
+    @Test fun colorPickerCanReopenWithoutLeavingItsPage() {
+        var visible by mutableStateOf(false)
+        content {
+            GlasmioButton(onClick = { visible = true }) { Text("Color Picker") }
+            GlasmioColorWell(Color.Red, { visible = true }, "Choose color")
+            GlasmioColorPicker(
+                visible = visible,
+                selectedColor = Color.Red,
+                onColorSelected = {},
+                onDismiss = { visible = false },
+                title = "Colors",
+            )
+        }
+
+        val button = rule.onNodeWithText("Color Picker")
+        val well = rule.onNodeWithContentDescription("Choose color")
+        val title = rule.onNodeWithText("Colors")
+        val close = rule.onNodeWithContentDescription("Close")
+        for (trigger in listOf(button, well, button)) {
+            trigger.performClick()
+            title.assertIsDisplayed()
+            close.performClick()
+            title.assertDoesNotExist()
+        }
+    }
+
     @Test fun colorPickerModeChangesKeepSheetContentInPlace() {
         content {
             GlasmioColorPicker(
@@ -3835,12 +3900,22 @@ class SampleNavigationBehaviorTest {
             rule.runOnIdle {
                 assertEquals(.37f, DemoPreferences.load(context, systemDark = false).glassDiffusion, .001f)
             }
-            rule.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.51f)) }
+            rule.onNode(slider).performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(DefaultGlassDiffusion)) }
             rule.runOnIdle {
                 assertEquals(DefaultGlassDiffusion, DemoPreferences.load(context, systemDark = false).glassDiffusion, .001f)
             }
             val control = rule.onNode(slider)
             val initialTop = control.fetchSemanticsNode().boundsInRoot.top
+            control.performTouchInput {
+                down(center)
+                moveTo(Offset(width * .7f, centerY))
+                moveTo(Offset(width * .3f, centerY))
+                cancel()
+            }
+            rule.runOnIdle {
+                assertEquals(DefaultGlassDiffusion, DemoPreferences.load(context, systemDark = false).glassDiffusion, .001f)
+            }
+            assertEquals(DefaultGlassDiffusion, control.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, .001f)
             control.performTouchInput {
                 down(center)
                 moveTo(Offset(width * .67f, centerY))
@@ -3867,9 +3942,13 @@ class SampleNavigationBehaviorTest {
                 assertTrue(DemoPreferences.load(context, systemDark = false).glassDiffusion > .8f)
             }
             assertEquals(initialTop, control.fetchSemanticsNode().boundsInRoot.top, 1f)
-            rule.onNodeWithContentDescription("Tinted").performClick()
+            val saved = rule.runOnIdle { DemoPreferences.load(context, systemDark = false).glassDiffusion }
+            control.performTouchInput {
+                click(Offset(26.dp.toPx(), centerY))
+                click(Offset(width - 26.dp.toPx(), centerY))
+            }
             rule.runOnIdle {
-                assertEquals(1f, DemoPreferences.load(context, systemDark = false).glassDiffusion, .001f)
+                assertEquals(saved, DemoPreferences.load(context, systemDark = false).glassDiffusion, .001f)
             }
         } finally {
             initial.save(context)
@@ -4098,6 +4177,27 @@ class SampleNavigationBehaviorTest {
         assertTrue(sampleUsesTabTransition(menus, sampleEntryKey("SettingsTab")))
         assertFalse(sampleUsesTabTransition(lists, search))
         assertFalse(sampleUsesTabTransition(menus, home))
+    }
+
+    @Test fun floatingSearchCanScrollTheLastBrowseRowAboveTheKeyboard() {
+        awaitSampleHome()
+        rule.onNodeWithContentDescription("Search").performClick()
+        awaitDisplayed(hasImeAction(ImeAction.Search))
+        rule.waitUntil(10_000) { imeVisible() }
+
+        val lastRow = hasText("Typography") and hasClickAction()
+        val list = rule.onNode(hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        list.performScrollToNode(lastRow)
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+
+        var keyboardTop = 0f
+        rule.activityRule.scenario.onActivity { activity ->
+            val decor = activity.window.decorView
+            val ime = requireNotNull(decor.rootWindowInsets).getInsets(android.view.WindowInsets.Type.ime())
+            keyboardTop = (decor.height - ime.bottom).toFloat()
+        }
+        val rowBottom = rule.onNode(lastRow).assertIsDisplayed().fetchSemanticsNode().boundsInWindow.bottom
+        assertTrue("The final browse row must be fully above the IME", rowBottom <= keyboardTop + 1f)
     }
 
     @Test fun floatingSearchFindsDescriptionsAndKeepsOriginalRoutes() {

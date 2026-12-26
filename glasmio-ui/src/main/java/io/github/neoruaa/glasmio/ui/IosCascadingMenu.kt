@@ -454,7 +454,7 @@ fun GlasmioCascadingMenu(
                 val parent = menuBounds ?: return@Box
                 val origin = popupScreenOrigin?.takeIf { it.isFinite } ?: return@Box
                 val popupOriginInHost = origin - hostWindowScreenOrigin
-                Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = ::navigateUp))
+                Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { close() })
                 if (io.github.neoruaa.glasmio.glass.render.GlassTelemetry.disableSubmenuOverlay) return@Box
                 panels.forEachIndexed { panelDepth, activePanel ->
                     val entry = descendantPath.getOrNull(panelDepth - 1)
@@ -505,13 +505,7 @@ fun GlasmioCascadingMenu(
                             }
                         }
                         val availableHeight = (bottomLimit - topLimit).coerceAtLeast(onePixel)
-                        val desiredPanelHeight = minOf(childHeight, availableHeight)
-                        val animatedChildHeight by animateFloatAsState(
-                            desiredPanelHeight.value,
-                            SubmenuOpenGeometry,
-                            label = "Submenu panel height",
-                        )
-                        val targetHeight = animatedChildHeight.dp.coerceIn(onePixel, availableHeight)
+                        val targetHeight = minOf(childHeight, availableHeight)
                         val sourceTop = with(density) { (source.top - origin.y).toDp() }
                         val targetTop = (sourceTop - 10.dp).coerceIn(topLimit, (bottomLimit - targetHeight).coerceAtLeast(topLimit))
                         val sourceLeft = with(density) { (source.left - origin.x).toDp() }
@@ -542,7 +536,7 @@ fun GlasmioCascadingMenu(
                                 headingHeight = headingHeight,
                                 headingOffset = headerOffset,
                                 targetWidth = targetWidth,
-                                targetHeight = desiredPanelHeight,
+                                targetHeight = targetHeight,
                             ),
                         ) {
                             GlasmioContextMenu(
@@ -563,6 +557,7 @@ fun GlasmioCascadingMenu(
                                         LocalIosPopupMenuInteractive.current && childItemsInteractive
                                     ),
                                     LocalMenuItemDragSelectionEnabled provides childItemsInteractive,
+                                    LocalMenuItemAutoNavigationDelayMillis provides SubmenuNavigationDelayMillis,
                                 ) {
                                     if (panelDepth == 0) {
                                         val row = CascadingRow(
@@ -581,15 +576,16 @@ fun GlasmioCascadingMenu(
                                         )
                                         requireNotNull(submenuTriggers[index])(row)
                                     } else {
+                                        val headingWeight = rememberMenuLabelWeight(activePanel.title, triggerTitleStyle)
                                         val row = CascadingRow(
                                             item = activePanel,
-                                            titleStyle = MenuLabelStyle(itemTitleStyle.copy(fontWeight = FontWeight.SemiBold)),
+                                            titleStyle = menuLabelStyle(triggerTitleStyle, headingWeight, appearanceProgress),
                                             height = headingHeight,
                                             backdrop = childBackdrop,
-                                            iconTint = if (useAccentIcons) colors.accent else colors.content,
-                                            disclosureDescription = expandedDescription,
+                                            iconTint = if (activePanel.destructive) colors.destructive else if (useAccentIcons) colors.accent else colors.content,
+                                            disclosureDescription = if (opened) expandedDescription else collapsedDescription,
                                             onClick = ::navigateUp,
-                                            progress = 1f,
+                                            progress = appearanceProgress,
                                         )
                                         CascadingMenuRow(row)
                                     }
