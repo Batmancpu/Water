@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
@@ -114,7 +115,9 @@ import io.github.neoruaa.glasmio.glass.render.drawPlainBackdrop
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.LocalGlassAdaptiveLuminanceRange
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.emptyBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberCombinedBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberStaticLayerBackdrop
 import com.kyant.shapes.Capsule
@@ -549,11 +552,6 @@ private fun SampleNavigation(
         backdrop = navigationBackdrop,
         additionalItems = if (currentRoute.value == "Text Editing") editingActions.items else emptyList(),
     ) {
-        WaterGlassIdlePrewarm(
-            backdrop = navigationBackdrop,
-            isDark = LocalGlassColors.current.isDark,
-            glassDiffusion = LocalGlassAppearance.current.resolvedGlassDiffusion,
-        )
         editingActions.dialog()
         GlasmioAdaptiveNavigationScaffold(
             state = adaptiveNavigation,
@@ -801,6 +799,11 @@ private fun SampleNavigation(
             }
         }
         }
+        WaterGlassIdlePrewarm(
+            backdrop = navigationBackdrop,
+            isDark = LocalGlassColors.current.isDark,
+            glassDiffusion = LocalGlassAppearance.current.resolvedGlassDiffusion,
+        )
     }
 }
 
@@ -3732,10 +3735,18 @@ private fun WaterGlassIdlePrewarm(
         step = 6
     }
     if (step !in 1..5) return
-    val warmSize = if (step == 3 || step == 4) Modifier.size(width = 37.dp, height = 24.dp) else Modifier.size(2.dp)
+    val combinedWarmBackdrop = rememberCombinedBackdrop(backdrop, emptyBackdrop())
+    val warmSize = when (step) {
+        1 -> Modifier.size(width = 120.dp, height = 60.dp)
+        2 -> Modifier.size(width = 48.dp, height = 31.dp)
+        3 -> Modifier.size(width = 47.dp, height = 31.dp)
+        4 -> Modifier.size(width = 57.dp, height = 37.dp)
+        else -> Modifier.size(width = 92.dp, height = 40.dp)
+    }
     Box(
         warmSize
-            .alpha(0.004f)
+            .clearAndSetSemantics {}
+            .alpha(0.01f)
             .let { base ->
                 when (step) {
                     1 -> base.drawPlainBackdrop(
@@ -3746,18 +3757,19 @@ private fun WaterGlassIdlePrewarm(
                         },
                     )
                     2 -> base.drawPlainBackdrop(
-                        backdrop = backdrop,
-                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        backdrop = combinedWarmBackdrop,
+                        shape = { Capsule() },
                         effects = {
                             nativeControlLens(
                                 style = NativeControlLensStyle.SwitchThumb,
                                 liftProgress = 0.5f,
                                 isDark = isDark,
+                                tint = Color(0xFF34C759),
                             )
                         },
                     )
                     3 -> base.drawPlainBackdrop(
-                        backdrop = backdrop,
+                        backdrop = combinedWarmBackdrop,
                         shape = { Capsule() },
                         effects = {
                             nativeControlLens(
@@ -3767,9 +3779,10 @@ private fun WaterGlassIdlePrewarm(
                                 tint = accent,
                             )
                         },
+                        onDrawSurface = { drawRect(Color.White, alpha = 0.5f) },
                     )
                     4 -> base.drawPlainBackdrop(
-                        backdrop = backdrop,
+                        backdrop = combinedWarmBackdrop,
                         shape = { Capsule() },
                         effects = {
                             nativeControlLens(
@@ -3781,13 +3794,15 @@ private fun WaterGlassIdlePrewarm(
                         },
                     )
                     else -> base.drawPlainBackdrop(
-                        backdrop = backdrop,
-                        shape = { androidx.compose.foundation.shape.CircleShape },
+                        backdrop = combinedWarmBackdrop,
+                        shape = { Capsule() },
                         effects = {
                             nativeControlLens(
                                 style = NativeControlLensStyle.SegmentedIndicator,
                                 liftProgress = 0.5f,
                                 isDark = isDark,
+                                liftedContent = backdrop,
+                                restingColor = Color.White,
                             )
                         },
                     )

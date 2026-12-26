@@ -606,6 +606,7 @@ fun GlasmioCascadingMenu(
                                         ),
                                         LocalMenuItemDragSelectionEnabled provides childItemsInteractive,
                                     ) {
+                                        val itemMenuLabelStyle = remember(itemTitleStyle) { MenuLabelStyle(itemTitleStyle) }
                                         childRows.forEachIndexed row@{ childIndex, item ->
                                             if (item.separatorBefore) {
                                                 GlasmioMenuSeparator(height = separatorHeight, horizontalInset = separatorInset)
@@ -623,7 +624,7 @@ fun GlasmioCascadingMenu(
                                             ) {
                                                 val row = CascadingRow(
                                                     item = item,
-                                                    titleStyle = MenuLabelStyle(itemTitleStyle),
+                                                    titleStyle = itemMenuLabelStyle,
                                                     height = rowHeight,
                                                     backdrop = childBackdrop,
                                                     iconTint = if (item.destructive) colors.destructive else if (useAccentIcons) colors.accent else colors.content,

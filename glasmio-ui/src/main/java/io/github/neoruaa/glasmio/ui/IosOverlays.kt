@@ -153,7 +153,7 @@ internal fun GlasmioSheetSurface(
     val exportsMaterial = contentMaterial.hasVibrancy && !opaqueSheet
     // Provide a Sheet-colored sample beyond the material's rounded outline as lenses lift past it.
     val lensBackdrop = if (exportsMaterial) rememberCombinedBackdrop(solidBackdrop, materialBackdrop) else solidBackdrop
-    val innerShadows = rememberNavigationInnerShadows(true)
+    val innerShadows = rememberNavigationInnerShadows(appearance.usesBackdrop)
     val animationScope = rememberCoroutineScope()
     val activeInteractiveHighlight = interactiveHighlight ?: remember(animationScope) {
         InteractiveHighlight(animationScope = animationScope)
